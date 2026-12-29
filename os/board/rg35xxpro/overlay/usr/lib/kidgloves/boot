@@ -32,8 +32,11 @@ setup_card() {
 	# finished next time, and one that was ever finished is never formatted again.
 	if [ ! -b "$games" ]; then
 		echo "first start: making the games partition"
-		echo ',,83' | sfdisk --append --no-reread "$disk" || { trouble "sfdisk"; return; }
-		partx -u "$disk" || blockdev --rereadpt "$disk"
+		# Say where: left to itself sfdisk picks the small gap before the system.
+		sys=/sys/class/block/${boot##*/}
+		start=$(($(cat $sys/start) + $(cat $sys/size)))
+		echo "start=$start, type=83" | sfdisk --append --no-reread "$disk" || { trouble "sfdisk"; return; }
+		blockdev --rereadpt "$disk"
 		for try in $(seq 50); do [ -b "$games" ] && break; sleep 0.1; done
 	fi
 	if [ "$(sfdisk --part-type "$disk" 2)" = 83 ]; then
@@ -47,8 +50,11 @@ setup_card() {
 	if [ "$(dd if="$games" bs=1 skip=65 count=1 2>/dev/null | hexdump -e '1/1 "%d"')" != 0 ]; then
 		echo "checking the card"
 		fsck.fat -a -w "$games"
+		salvaged=1
 	fi
 	mount -t vfat -o noatime,utf8,shortname=mixed,errors=continue "$games" /games || { trouble "mount"; return; }
+	# Loose ends fsck turned into files; the launcher repairs saves by itself.
+	[ -n "$salvaged" ] && rm -f /games/FSCK[0-9][0-9][0-9][0-9].REC
 	mkdir -p /games/Games /games/Saves /games/Logs
 	[ -e "/games/READ ME.txt" ] || cp /usr/share/kidgloves/readme.txt "/games/READ ME.txt"
 }

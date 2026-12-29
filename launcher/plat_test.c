@@ -103,6 +103,8 @@ static void shot(const char *path)
     fclose(f);
 }
 
+void plat_keys_resync(void) { keys_held = 0; }
+
 unsigned plat_poll(void)
 {
     unsigned before = keys_held;

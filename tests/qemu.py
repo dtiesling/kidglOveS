@@ -70,11 +70,15 @@ class VM:
 TILE_2048, PAPER = (227, 155, 45), (250, 248, 239)       # PAPER: 2048's own background
 
 def part2():
-    d = json.loads(subprocess.check_output(["sfdisk", "--json", str(CARD)]))["partitiontable"]["partitions"]
-    assert len(d) == 2 and d[1]["type"] == "c", d
-    return d[1]["start"] * 512, d
+    """Where the games partition starts, straight from the partition table."""
+    with open(CARD, "rb") as f: t = f.read(512)[446:510]
+    e = [t[i:i + 16] for i in range(0, 64, 16)]
+    assert e[1][4] == 0x0C and not any(e[2]) and not any(e[3]), t.hex()
+    start, size = (int.from_bytes(e[1][i:i + 4], "little") * 512 for i in (8, 12))
+    assert start >= 100 << 20 and size > 1800 << 20, f"games partition: {size >> 20} MB at {start >> 20} MB"
+    return start
 def mtools(cmd, *a):
-    return subprocess.check_output([cmd, "-i", f"{CARD}@@{part2()[0]}", *a], text=True, errors="replace")
+    return subprocess.check_output([cmd, "-i", f"{CARD}@@{part2()}", *a], text=True, errors="replace")
 
 def turn_off(vm):
     vm.key("ret", "shift_r", ms=2500, wait=1)
@@ -121,8 +125,13 @@ try:
     turn_off(vm)
     log = mtools("mtype", "::Logs/boot.txt")
     assert "checking the card" in log, log[:1500]
+    assert "Truncating" not in log, log[:2500]
+    for f in ("Orange Orchard.gba.state", "Colour Hop.gbc.state", "builtin~2048.state", "Colour Hop.gbc.srm"):
+        assert f in mtools("mdir", "-/", "-b", "::"), f"{f} was lost"
+    assert not any(l.endswith((".new", ".old", ".REC")) for l in mtools("mdir", "-/", "-b", "::").split("\n"))
     assert "TROUBLE" not in log and "first start" not in log
     print("ok    power cut: card repaired, nothing lost")
 finally:
+    if os.environ.get("KG_KEEP"): shutil.copy(CARD, os.environ["KG_KEEP"])
     shutil.rmtree(WORK, ignore_errors=True)
     print("pictures and serial logs:", SHOTS)

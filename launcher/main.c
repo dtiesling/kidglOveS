@@ -147,7 +147,7 @@ int main(int argc, char **argv)
         if (k & K_R1) at = at + PAGE < nshelf ? at + PAGE : nshelf ? nshelf - 1 : 0;
         if (at != was) redraw = true;
 
-        if ((k & (K_A | K_START)) && combo == 0 && nshelf && !(keys_held & K_SELECT)) {
+        if ((k & K_A) && nshelf) {           /* not START: it is half of the grown-ups' combination */
             if (left <= 0) { asked_time_up = true; redraw = true; }
             else {
                 ui_dim(120);

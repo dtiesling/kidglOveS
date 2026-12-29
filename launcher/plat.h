@@ -27,6 +27,9 @@ void plat_brightness(int percent);
 extern unsigned keys_held;
 unsigned plat_poll(void);                  /* updates keys_held, returns new presses */
 
+/* Ask the buttons themselves what is down, after another process has read their events. */
+void plat_keys_resync(void);
+
 bool plat_audio_open(void);                /* 48 kHz stereo; false = no sound */
 bool plat_audio_write(const int16_t *lr, size_t frames);
 void plat_audio_close(void);

@@ -332,7 +332,8 @@ static void trap(bool set)
 {
     char p[512];
     save_path(game, "loading", p);
-    if (set) file_save(p, "x", 1, false); else unlink(p);
+    if (!set) { unlink(p); return; }
+    file_save_plain(p, "x", 1);
 }
 
 static void progress_load(void)
@@ -375,9 +376,9 @@ static GameEnd leave(GameEnd e, const Px *last)
     memcpy(fb, last, sizeof fb);
     alarm(60);
     plat_audio_close();
-    progress_save(false);
-    trap(false);
     game_snapshot(game);
+    trap(false);
+    progress_save(false);
     state_save(false);
     return e;
 }
@@ -493,6 +494,7 @@ GameEnd game_play(const Game *g)
         _exit(e);                          /* the emulator's own clean-up has nothing to add */
     }
     while (waitpid(pid, &st, 0) < 0 && errno == EINTR) {}
+    plat_keys_resync();
     state_load();                          /* the game process kept the time */
     if (WIFEXITED(st) && WEXITSTATUS(st) <= GAME_BROKEN) return WEXITSTATUS(st);
     printf("%s: stopped by signal %d\n", g->id, WIFSIGNALED(st) ? WTERMSIG(st) : 0);

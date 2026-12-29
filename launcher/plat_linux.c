@@ -253,10 +253,38 @@ static void scan_devices(void)
     }
 }
 
+static unsigned stick[MAX_DEV];
+
+static void stick_moved(int i, int a, int value)
+{
+    unsigned neg = a ? K_UP : K_LEFT, pos = a ? K_DOWN : K_RIGHT;
+    if (dev[i].hi[a] == dev[i].lo[a]) return;
+    stick[i] &= ~(neg | pos);
+    if (value < dev[i].lo[a]) stick[i] |= neg;
+    if (value > dev[i].hi[a]) stick[i] |= pos;
+}
+
+static void resync(int i)
+{
+    unsigned char down[KEY_MAX / 8 + 1] = {0};
+    struct input_absinfo ai;
+    if (ioctl(dev[i].fd, EVIOCGKEY(sizeof down), down) < 0) return;
+    dev[i].held = 0;
+    for (size_t k = 0; k < sizeof keymap / sizeof *keymap; k++)
+        if (down[keymap[k].code / 8] >> keymap[k].code % 8 & 1) dev[i].held |= keymap[k].key;
+    for (int a = 0; a < 2; a++)
+        if (ioctl(dev[i].fd, EVIOCGABS(ABS_X + a), &ai) == 0) stick_moved(i, a, ai.value);
+}
+
+void plat_keys_resync(void)
+{
+    keys_held = 0;
+    for (int i = 0; i < ndev; i++) { resync(i); keys_held |= dev[i].held | stick[i]; }
+}
+
 unsigned plat_poll(void)
 {
     static long long next_scan;
-    static unsigned stick[MAX_DEV];
     unsigned before = keys_held, tapped = 0;
     if (plat_ms() >= next_scan) { scan_devices(); next_scan = plat_ms() + 2000; }
     keys_held = 0;
@@ -271,13 +299,8 @@ unsigned plat_poll(void)
                     else dev[i].held &= ~keymap[k].key;
                 }
             } else if (e.type == EV_ABS && (e.code == ABS_X || e.code == ABS_Y)) {
-                int a = e.code - ABS_X;
-                unsigned neg = a ? K_UP : K_LEFT, pos = a ? K_DOWN : K_RIGHT;
-                if (dev[i].hi[a] == dev[i].lo[a]) continue;
-                stick[i] &= ~(neg | pos);
-                if (e.value < dev[i].lo[a]) stick[i] |= neg;
-                if (e.value > dev[i].hi[a]) stick[i] |= pos;
-            }
+                stick_moved(i, e.code - ABS_X, e.value);
+            } else if (e.type == EV_SYN && e.code == SYN_DROPPED) resync(i);
         }
         if (r < 0 && errno == ENODEV) {
             close(dev[i].fd);

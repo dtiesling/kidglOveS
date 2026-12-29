@@ -74,24 +74,75 @@ unsigned char *file_read(const char *path, size_t *size, size_t max)
     return d;
 }
 
-static bool write_now(const char *path, const void *data, size_t n)
+static bool write_all(const char *path, const void *data, size_t n, bool sync)
 {
-    char tmp[600];
-    snprintf(tmp, sizeof tmp, "%s.tmp", path);
-    int fd = open(tmp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+    int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
     bool ok = fd >= 0;
     for (size_t done = 0; ok && done < n;) {
         ssize_t w = write(fd, (const char *)data + done, n - done);
         if (w <= 0) ok = false; else done += w;
     }
-    ok = ok && !fsync(fd);
+    if (ok && sync) ok = !fsync(fd) && !syncfs(fd);
     if (fd >= 0) close(fd);
-    ok = ok && !rename(tmp, path);
-    if (!ok) { perror(path); unlink(tmp); return false; }
-    char *slash = strrchr(tmp, '/');
-    *slash = 0;
-    if ((fd = open(tmp, O_RDONLY | O_DIRECTORY | O_CLOEXEC)) >= 0) { fsync(fd); close(fd); }
-    return true;
+    if (!ok) perror(path);
+    return ok;
+}
+
+/* FAT keeps names and contents apart and writes them in any order, so renaming over a file
+ * can lose both the old and the new one if the power goes. Instead every step is on the card
+ * before the next begins, and at every moment one of the three names is a complete copy. */
+static bool replace(const char *path, const void *data, size_t n)
+{
+    char fresh[600], old[600], dir[600];
+    snprintf(fresh, sizeof fresh, "%s.new", path);
+    snprintf(old, sizeof old, "%s.old", path);
+    snprintf(dir, sizeof dir, "%s", path);
+    *strrchr(dir, '/') = 0;
+    if (!write_all(fresh, data, n, true)) { unlink(fresh); return false; }
+    int fd = open(dir, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    bool had = access(path, F_OK) == 0;
+    if (had) { rename(path, old); syncfs(fd); }
+    bool ok = !rename(fresh, path);
+    if (!ok) perror(path);
+    syncfs(fd);
+    if (had && ok) unlink(old);
+    if (fd >= 0) close(fd);
+    return ok;
+}
+
+static bool has_content(const char *path)
+{
+    struct stat st;
+    return stat(path, &st) == 0 && st.st_size > 0;
+}
+
+/* Finish what a power cut interrupted. */
+static void repair(const char *dir)
+{
+    struct dirent *e;
+    for (int pass = 0; pass < 2; pass++) {              /* a .new is at least as good as a .old */
+        const char *ext = pass ? ".old" : ".new";
+        DIR *d = opendir(dir);
+        while (d && (e = readdir(d))) {
+            char from[600], to[600];
+            size_t n = strlen(e->d_name);
+            if (n < 5 || strcmp(e->d_name + n - 4, ext)) continue;
+            snprintf(from, sizeof from, "%s/%s", dir, e->d_name);
+            snprintf(to, sizeof to, "%s/%.*s", dir, (int)n - 4, e->d_name);
+            if (has_content(to) || !has_content(from)) { unlink(from); continue; }
+            printf("put back %s\n", to);
+            unlink(to);
+            sync();
+            rename(from, to);
+            sync();
+        }
+        if (d) closedir(d);
+    }
+}
+
+bool file_save_plain(const char *path, const void *data, size_t n)
+{
+    return write_all(path, data, n, false);
 }
 
 bool file_save(const char *path, const void *data, size_t n, bool background)
@@ -99,11 +150,11 @@ bool file_save(const char *path, const void *data, size_t n, bool background)
     file_wait();
     if (background && (writer = fork()) == 0) {
         alarm(30);
-        _exit(write_now(path, data, n) ? 0 : 1);
+        _exit(replace(path, data, n) ? 0 : 1);
     }
     if (background && writer > 0) return true;
     writer = 0;
-    return write_now(path, data, n);
+    return replace(path, data, n);
 }
 
 /* ---- settings and state ---- */
@@ -375,7 +426,7 @@ void library_played(const Game *g)
     for (int i = 0; i < k && kept < RECENT; i++)
         if (strcmp(ids[i], id)) { n += snprintf(out + n, sizeof out - n, "%s\n", ids[i]); kept++; }
     snprintf(p, sizeof p, "%s/Saves/recent.txt", root);
-    file_save(p, out, n, false);
+    file_save_plain(p, out, n);
     to_front(id, 0);
 }
 
@@ -401,7 +452,7 @@ void game_snapshot(const Game *g)
             s[y * SNAP_W + x] = (c >> 8 & 0xf800) | (c >> 5 & 0x07e0) | (c >> 3 & 0x1f);
         }
     save_path(g, "pic", p);
-    file_save(p, s, sizeof s, false);
+    file_save_plain(p, s, sizeof s);
 }
 
 static Image shrink(Image im, int w, int h)
@@ -451,6 +502,8 @@ void store_init(const char *r)
     snprintf(root, sizeof root, "%s", r);
     snprintf(p, sizeof p, "%s/Games", root); mkdir(p, 0755);
     snprintf(p, sizeof p, "%s/Saves", root); mkdir(p, 0755);
+    repair(root);
+    snprintf(p, sizeof p, "%s/Saves", root); repair(p);
     settings_load();
     state_load();
     library_scan();

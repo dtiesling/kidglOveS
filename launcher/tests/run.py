@@ -129,6 +129,8 @@ def wrong_pin():
     c = Card("pin")
     c.run("hold START+SELECT 70\nwait 5\npress LEFT\n" + "press A\n" * 4 + "wait 3\nshot wrong.ppm\npress B\nwait 5\nshot shelf.ppm")
     assert (c.dir / "settings.ini").read_text() == "pin=5555\n"
+    c.run("wait 5\npress START\nwait 60")               # one finger early on START + SELECT
+    assert not (c.dir / "Saves/recent.txt").exists(), "START alone started a game"
     return c
 
 def parent_settings():
@@ -166,6 +168,21 @@ def crash_on_resume():
     assert f"{n}.state.bad" in c.saves() and f"{n}.loading" not in c.saves(), c.saves()
     return c
 
+def interrupted_save():
+    """Whatever step of saving a power cut hits, a complete copy is found again."""
+    c = Card("cut")
+    s = c.dir / "Saves"; s.mkdir()
+    for name, files in {"a": {"": b"good", ".new": b"par"}, "b": {".new": b"good", ".old": b"prev"},
+                        "c": {"": b"", ".old": b"good"}, "d": {"": b"good", ".old": b"prev"},
+                        "e": {"": b"", ".new": b"", ".old": b"good"}, "f": {"": b"", ".new": b"good"}}.items():
+        for ext, data in files.items(): (s / f"{name}.srm{ext}").write_bytes(data)
+    (c.dir / "settings.ini").rename(c.dir / "settings.ini.old")
+    c.run("wait 5")
+    for n in "abcdef": assert (s / f"{n}.srm").read_bytes() == b"good", n
+    assert not [p for p in c.saves() if p.endswith((".new", ".old"))], c.saves()
+    assert "pin=5555" in (c.dir / "settings.ini").read_text()
+    return c
+
 def nap_and_power():
     c = Card("nap")
     r = c.run("wait 5\npress A\nwait 100\npress POWER\nwait 20\nshot dark.ppm\npress POWER\nwait 30\nshot awake.ppm\n"
@@ -188,7 +205,7 @@ CORE = {"gb": "gambatte", "gbc": "gambatte", "zip": "gambatte", "nes": "fceumm",
 
 def main():
     tests = [first_run, saves_and_resume, pulled_battery, daily_limit, bedtime, wrong_pin, parent_settings, broken_games,
-             crash_on_resume, nap_and_power, empty_battery]
+             crash_on_resume, interrupted_save, nap_and_power, empty_battery]
     skipped = []
     for n, col in GAMES.items():
         core = CORE.get(n.rsplit(".", 1)[1], "genesis_plus_gx")
