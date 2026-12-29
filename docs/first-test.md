@@ -33,7 +33,8 @@ the wrong disk.** Nothing is shown while it works; Ctrl-T shows progress.
 ## Start it
 
 1. Put the card in slot **TF1**.
-2. Hold the power button until a light comes on. Give the first start a minute.
+2. Unplug the charger and hold the power button until a light comes on, up to about ten
+   seconds. Give the first start a minute.
 
 ## If something shows up
 
@@ -63,9 +64,21 @@ in Finder's sidebar, under Locations.
 | A drive called KIDGLOVES with `Logs/boot.txt` | The system started and the screen didn't. The log says why |
 | Only KGBOOT, no KIDGLOVES | It stopped in the bootloader or early in the kernel |
 
-A red light means that the launcher keeps stopping: `Logs/launcher.txt` says why.
+The light tells how far it got:
 
-Note whether any light came on, what colour, and whether the screen glowed at all.
+| Light | What it means |
+|---|---|
+| None at all | The bootloader on this card did not start |
+| Green, blinking fast | The bootloader runs, but neither kind of memory works with its settings |
+| Green, steady, no red at any time | It stopped while setting up memory or loading the next step |
+| Green and red together (orange or yellow) for good | Memory works. It stopped before or while loading Linux |
+| Green and red together, then only green | Linux started. Look at the card, as above |
+| Red after the picture was there | The launcher keeps stopping: `Logs/launcher.txt` says why |
+
+Note the light, its colour, and whether the screen glowed at all.
+
+**If the handheld will not start with the original card either**, a failed start can leave it
+stuck. Hold power for ten seconds or press the small reset button, then try again.
 
 ## Send back
 

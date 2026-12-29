@@ -15,3 +15,9 @@
 &joypad {
 	amux-count = <4>;
 };
+
+/* The bootloader picks 1.1 V for LPDDR4 or 1.2 V for LPDDR3. Leave it as it is. */
+&reg_dcdc3 {
+	regulator-min-microvolt = <1100000>;
+	regulator-max-microvolt = <1200000>;
+};
