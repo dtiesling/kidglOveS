@@ -4,7 +4,35 @@ You need the device, charged, and a spare microSD card (4 GB or more). **The car
 erased.** Nothing is written to the device itself or to the card in the second slot. Take the
 original card out and keep it safe: putting it back is how you undo all of this.
 
-1. Write `kidgloves-rg35xxpro.img.gz` to the spare card and put it in slot **TF1**.
+## Write the card on your Mac
+
+1. Install [balenaEtcher](https://etcher.balena.io) and put the spare card in your Mac.
+2. Choose "Flash from file" and pick `kidgloves-rg35xxpro.img.gz`. There is no need to unpack it.
+   If your browser already did, the `.img` file works just as well.
+3. Choose the card as the target. **Check its size and name**: everything on it goes.
+4. Flash, and allow it when macOS asks for your password or for access to the card.
+5. If macOS says the disk is not readable, choose **Eject**, never Initialize.
+   A small drive called KGBOOT may appear in Finder. Eject it and take the card out.
+
+<details><summary>Or in Terminal, without Etcher</summary>
+
+Find the card. It is the one marked `external, physical` (or `internal, physical` in a built-in
+card slot) whose size matches:
+
+    diskutil list
+
+Then write it, with your card's number in place of `N` both times. **The wrong number erases
+the wrong disk.** Nothing is shown while it works; Ctrl-T shows progress.
+
+    diskutil unmountDisk /dev/diskN
+    gunzip -c ~/Downloads/kidgloves-rg35xxpro.img.gz | sudo dd of=/dev/rdiskN bs=4m
+    diskutil eject /dev/diskN
+
+</details>
+
+## Start it
+
+1. Put the card in slot **TF1**.
 2. Hold the power button until a light comes on. Give the first start a minute.
 
 ## If something shows up
@@ -26,11 +54,12 @@ Tick these off:
 
 ## If the screen stays dark
 
-Wait two full minutes, then hold power for about ten seconds to switch off. Put the card in a computer.
+Wait two full minutes, then hold power for about ten seconds to switch off. Put the card in your Mac and look
+in Finder's sidebar, under Locations.
 
 | What you find | What it means |
 |---|---|
-| A drive KIDGLOVES with `Logs/boot.txt` | The system started and the screen didn't. The log says why |
+| A drive called KIDGLOVES with `Logs/boot.txt` | The system started and the screen didn't. The log says why |
 | Only KGBOOT, no KIDGLOVES | It stopped in the bootloader or early in the kernel |
 
 A red light means that the launcher keeps stopping: `Logs/launcher.txt` says why.
@@ -39,5 +68,6 @@ Note whether any light came on, what colour, and whether the screen glowed at al
 
 ## Send back
 
-The whole `Logs` folder, the list above, and what the sticker on the back says. The logs
+The whole `Logs` folder from the KIDGLOVES drive (right-click it and choose Compress to get
+one file), the list above, and what the sticker on the back says. The logs
 hold hardware details and game file names, nothing else.

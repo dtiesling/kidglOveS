@@ -39,12 +39,17 @@ Any of these can be zipped. No games are included except 2048.
 
 ## Using it
 
-1. Write `kidgloves-rg35xxpro.img.gz` to a spare microSD card (balenaEtcher or Raspberry Pi
-   Imager take it as it is). Leave the card that came with the device alone.
+These steps are for a Mac.
+
+1. Write `kidgloves-rg35xxpro.img.gz` to a spare microSD card with
+   [balenaEtcher](https://etcher.balena.io). [docs/first-test.md](docs/first-test.md) has the
+   details. Leave the card that came with the device alone.
 2. Put it in the TF1 slot and switch on. The first start prepares the rest of the card,
    then asks you to make a PIN and set the clock.
-3. Turn off, put the card in a computer, and copy your games into the `Games` folder of the
-   drive called KIDGLOVES. `READ ME.txt` there explains pictures, saves and the PIN.
+3. Hold START + SELECT and choose "Turn off". Put the card in your Mac and drag your games into
+   the `Games` folder of the drive called KIDGLOVES in Finder. `READ ME.txt` there explains
+   pictures, saves and the PIN. Ignore the other drive, KGBOOT: that is the system.
+4. Eject both drives in Finder before taking the card out.
 
 To go back to the original system, put the original card back in.
 
