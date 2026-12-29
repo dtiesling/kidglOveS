@@ -1,0 +1,24 @@
+config BR2_PACKAGE_LIBRETRO_2048
+	bool "libretro-2048"
+	depends on BR2_INSTALL_LIBSTDCPP
+
+config BR2_PACKAGE_LIBRETRO_FCEUMM
+	bool "libretro-fceumm"
+	depends on BR2_INSTALL_LIBSTDCPP
+
+config BR2_PACKAGE_LIBRETRO_GAMBATTE
+	bool "libretro-gambatte"
+	depends on BR2_INSTALL_LIBSTDCPP
+
+config BR2_PACKAGE_LIBRETRO_GENESIS
+	bool "libretro-genesis"
+	depends on BR2_INSTALL_LIBSTDCPP
+
+config BR2_PACKAGE_LIBRETRO_MGBA
+	bool "libretro-mgba"
+	depends on BR2_INSTALL_LIBSTDCPP
+
+config BR2_PACKAGE_LIBRETRO_SNES9X
+	bool "libretro-snes9x"
+	depends on BR2_INSTALL_LIBSTDCPP
+

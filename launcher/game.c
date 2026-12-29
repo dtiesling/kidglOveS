@@ -1,0 +1,553 @@
+#define _GNU_SOURCE
+#include "game.h"
+#include "plat.h"
+#include "screens.h"
+#include "vendor/libretro.h"
+#include <dlfcn.h>
+#include <errno.h>
+#include <math.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+#define SNAPSHOT_EVERY 120000              /* ms between safety copies of the game */
+#define STUCK_AFTER 15                     /* seconds without a frame */
+
+static struct {
+    void (*init)(void), (*deinit)(void), (*run)(void), (*reset)(void), (*unload)(void);
+    void (*set_environment)(retro_environment_t);
+    void (*set_video)(retro_video_refresh_t);
+    void (*set_audio)(retro_audio_sample_t);
+    void (*set_audio_batch)(retro_audio_sample_batch_t);
+    void (*set_input_poll)(retro_input_poll_t);
+    void (*set_input_state)(retro_input_state_t);
+    void (*system_info)(struct retro_system_info *);
+    void (*av_info)(struct retro_system_av_info *);
+    void (*port_device)(unsigned, unsigned);
+    bool (*load)(const struct retro_game_info *);
+    size_t (*state_size)(void);
+    bool (*state_save)(void *, size_t), (*state_load)(const void *, size_t);
+    void *(*mem)(unsigned);
+    size_t (*mem_size)(unsigned);
+} core;
+
+static enum retro_pixel_format pixfmt = RETRO_PIXEL_FORMAT_0RGB1555;
+static struct retro_system_av_info av;
+static float want_aspect;
+static bool drew;
+static const char *saves_dir = "/tmp";
+
+/* ---- picture ---- */
+typedef struct { short a, b, t; } Tap;     /* blend texel a towards b by t/256 */
+static Tap tap_x[W], tap_y[H];
+static int out_w, out_h, map_w, map_h;
+
+/* Crisp pixels with just the seams softened, so odd scales don't shimmer. */
+static void map_axis(Tap *t, int dst, int src)
+{
+    float s = (float)dst / src;
+    for (int i = 0; i < dst; i++) {
+        float p = (i + 0.5f) / s, edge = roundf(p), d = (p - edge) * s;
+        int b = (int)edge, a = b - 1;
+        float w = d <= -0.5f ? 0 : d >= 0.5f ? 1 : d + 0.5f;
+        if (a < 0) a = 0;
+        if (b > src - 1) b = src - 1;
+        t[i] = (Tap){ a, b, (short)(w * 256) };
+    }
+}
+
+static void layout(int w, int h)
+{
+    if (w == map_w && h == map_h) return;
+    map_w = w;
+    map_h = h;
+    float aspect = want_aspect > 0 ? want_aspect : (float)w / h;
+    out_w = W;
+    out_h = (int)(W / aspect + 0.5f);
+    if (out_h > H) { out_h = H; out_w = (int)(H * aspect + 0.5f); }
+    if (want_aspect <= 0 && W / w >= 1 && H / h >= 1) {
+        int k = W / w < H / h ? W / w : H / h;         /* whole pixels when it nearly fills the screen */
+        if (w * k * 10 >= out_w * 9) { out_w = w * k; out_h = h * k; }
+    }
+    map_axis(tap_x, out_w, w);
+    map_axis(tap_y, out_h, h);
+}
+
+static inline Px blend(Px a, Px b, int t)
+{
+    return ((((a & 0xff00ff) * (256 - t) + (b & 0xff00ff) * t) >> 8) & 0xff00ff)
+         | ((((a & 0x00ff00) * (256 - t) + (b & 0x00ff00) * t) >> 8) & 0x00ff00);
+}
+
+static void widen(const void *row, int w, Px *out)
+{
+    static Px line[4096];
+    if (w > 4096) w = 4096;
+    if (pixfmt == RETRO_PIXEL_FORMAT_XRGB8888) {
+        for (int i = 0; i < w; i++) line[i] = ((const uint32_t *)row)[i] & 0xffffff;
+    } else {
+        const uint16_t *s = row;
+        if (pixfmt == RETRO_PIXEL_FORMAT_RGB565)
+            for (int i = 0; i < w; i++) {
+                Px r = s[i] >> 11, g = s[i] >> 5 & 63, b = s[i] & 31;
+                line[i] = (r << 3 | r >> 2) << 16 | (g << 2 | g >> 4) << 8 | (b << 3 | b >> 2);
+            }
+        else
+            for (int i = 0; i < w; i++) {
+                Px r = s[i] >> 10 & 31, g = s[i] >> 5 & 31, b = s[i] & 31;
+                line[i] = (r << 3 | r >> 2) << 16 | (g << 3 | g >> 2) << 8 | (b << 3 | b >> 2);
+            }
+    }
+    for (int i = 0; i < out_w; i++) {
+        Tap t = tap_x[i];
+        out[i] = t.t == 0 ? line[t.a] : t.t == 256 ? line[t.b] : blend(line[t.a], line[t.b], t.t);
+    }
+}
+
+static void on_video(const void *data, unsigned w, unsigned h, size_t pitch)
+{
+    static Px row[2][W];
+    if (!data || data == RETRO_HW_FRAME_BUFFER_VALID || !w || !h || h > 4096) return;
+    layout(w, h);
+    if (out_h < H || out_w < W) memset(fb, 0, sizeof fb);
+    Px *dst = fb + (H - out_h) / 2 * W + (W - out_w) / 2;
+    int have[2] = { -1, -1 };
+    for (int y = 0; y < out_h; y++, dst += W) {
+        Tap t = tap_y[y];
+        int need[2] = { t.t == 256 ? t.b : t.a, t.t == 0 ? t.a : t.b };
+        Px *src[2];
+        for (int k = 0; k < 2; k++) {
+            int slot = need[k] & 1;
+            if (have[slot] != need[k]) {
+                widen((const char *)data + need[k] * pitch, w, row[slot]);
+                have[slot] = need[k];
+            }
+            src[k] = row[slot];
+        }
+        if (need[0] == need[1]) memcpy(dst, src[0], out_w * sizeof(Px));
+        else for (int x = 0; x < out_w; x++) dst[x] = blend(src[0][x], src[1][x], t.t);
+    }
+    drew = true;
+}
+
+/* ---- sound ---- */
+static int16_t in_buf[2 * 8192];
+static size_t in_n;
+static bool sound_on;
+
+static size_t on_audio_batch(const int16_t *d, size_t n)
+{
+    size_t room = 8192 - in_n, k = n < room ? n : room;
+    memcpy(in_buf + in_n * 2, d, k * 4);
+    in_n += k;
+    return n;
+}
+
+static void on_audio(int16_t l, int16_t r) { int16_t f[2] = { l, r }; on_audio_batch(f, 1); }
+
+static int gain(void)
+{
+    int v = state.volume * settings.max_volume / 100;  /* 0..100 */
+    return v * v * 256 / 10000;                        /* ears hear loudness on a curve */
+}
+
+static void play_sound(void)
+{
+    static int16_t out[2 * 16384];
+    static int16_t last[2];
+    static double pos;                     /* where we are, in input frames; -1..0 is `last` */
+    double step = av.timing.sample_rate / AUDIO_RATE;
+    int g = gain();
+    size_t n = 0;
+    if (step <= 0 || !in_n) return;
+    while (pos < (double)in_n - 1 && n < 16384) {
+        int i = (int)floor(pos);
+        int f = (int)((pos - i) * 256);
+        for (int c = 0; c < 2; c++) {
+            int a = i < 0 ? last[c] : in_buf[i * 2 + c], b = in_buf[(i + 1) * 2 + c];
+            out[n * 2 + c] = (int16_t)(((a * (256 - f) + b * f) >> 8) * g >> 8);
+        }
+        n++;
+        pos += step;
+    }
+    pos -= in_n;
+    if (pos < -1) pos = -1;
+    last[0] = in_buf[in_n * 2 - 2];
+    last[1] = in_buf[in_n * 2 - 1];
+    in_n = 0;
+    if (sound_on && n) sound_on = plat_audio_write(out, n);   /* blocks: this sets the game's pace */
+}
+
+/* ---- buttons ---- */
+static unsigned pad;                       /* what the game is allowed to see */
+
+static int16_t on_input(unsigned port, unsigned device, unsigned index, unsigned id)
+{
+    static const unsigned key[16] = {
+        K_B, K_Y, K_SELECT, K_START, K_UP, K_DOWN, K_LEFT, K_RIGHT, K_A, K_X, K_L1, K_R1, K_L2, K_R2, 0, 0 };
+    (void)index;
+    if (port || device != RETRO_DEVICE_JOYPAD) return 0;
+    if (id == RETRO_DEVICE_ID_JOYPAD_MASK) {
+        int16_t m = 0;
+        for (int i = 0; i < 14; i++) if (pad & key[i]) m |= 1 << i;
+        return m;
+    }
+    return id < 16 && (pad & key[id]);
+}
+
+static void on_poll(void) {}
+
+/* ---- what the emulator may ask for ---- */
+static void on_log(enum retro_log_level level, const char *fmt, ...)
+{
+    if (level < RETRO_LOG_WARN) return;
+    va_list a;
+    va_start(a, fmt);
+    vprintf(fmt, a);
+    va_end(a);
+}
+
+static bool on_env(unsigned cmd, void *data)
+{
+    static const char *options[][2] = {
+        { "gambatte_gb_colorization", "auto" },         /* the colours a Game Boy Color would pick */
+        { "gambatte_gb_bootloader", "disabled" },
+        { "mgba_skip_bios", "ON" },
+    };
+    switch (cmd) {
+    case RETRO_ENVIRONMENT_SET_PIXEL_FORMAT:
+        pixfmt = *(enum retro_pixel_format *)data;
+        return pixfmt <= RETRO_PIXEL_FORMAT_RGB565;
+    case RETRO_ENVIRONMENT_GET_CAN_DUPE:
+        *(bool *)data = true;
+        return true;
+    case RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY:
+    case RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY:
+        *(const char **)data = saves_dir;
+        return true;
+    case RETRO_ENVIRONMENT_GET_LOG_INTERFACE:
+        ((struct retro_log_callback *)data)->log = on_log;
+        return true;
+    case RETRO_ENVIRONMENT_GET_INPUT_BITMASKS:
+        return true;
+    case RETRO_ENVIRONMENT_SET_VARIABLES:
+    case RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS:
+    case RETRO_ENVIRONMENT_SET_CONTROLLER_INFO:
+    case RETRO_ENVIRONMENT_SET_PERFORMANCE_LEVEL:
+    case RETRO_ENVIRONMENT_SET_SUPPORT_NO_GAME:
+        return true;
+    case RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE:
+        *(bool *)data = false;
+        return true;
+    case RETRO_ENVIRONMENT_GET_VARIABLE: {
+        struct retro_variable *v = data;
+        v->value = NULL;
+        for (size_t i = 0; v->key && i < sizeof options / sizeof *options; i++)
+            if (!strcmp(v->key, options[i][0])) v->value = options[i][1];
+        return v->value != NULL;
+    }
+    case RETRO_ENVIRONMENT_SET_GEOMETRY:
+        av.geometry = *(struct retro_game_geometry *)data;
+        map_w = 0;
+        return true;
+    case RETRO_ENVIRONMENT_SET_SYSTEM_AV_INFO:
+        av = *(struct retro_system_av_info *)data;
+        map_w = 0;
+        return true;
+    }
+    return false;
+}
+
+static bool core_open(const char *name)
+{
+    char p[256];
+    const char *dir = getenv("KG_CORES");
+    snprintf(p, sizeof p, "%s/%s_libretro.so", dir ? dir : "/usr/lib/libretro", name);
+    void *so = dlopen(p, RTLD_NOW | RTLD_LOCAL);
+    if (!so) { printf("%s\n", dlerror()); return false; }
+#define GET(field, sym) if (!(*(void **)&core.field = dlsym(so, "retro_" sym))) { printf("%s: no " sym "\n", p); return false; }
+    GET(init, "init") GET(deinit, "deinit") GET(run, "run") GET(reset, "reset") GET(unload, "unload_game")
+    GET(set_environment, "set_environment") GET(set_video, "set_video_refresh") GET(set_audio, "set_audio_sample")
+    GET(set_audio_batch, "set_audio_sample_batch") GET(set_input_poll, "set_input_poll")
+    GET(set_input_state, "set_input_state") GET(system_info, "get_system_info") GET(av_info, "get_system_av_info")
+    GET(port_device, "set_controller_port_device") GET(load, "load_game") GET(state_size, "serialize_size")
+    GET(state_save, "serialize") GET(state_load, "unserialize") GET(mem, "get_memory_data") GET(mem_size, "get_memory_size")
+#undef GET
+    core.set_environment(on_env);
+    core.init();
+    core.set_video(on_video);
+    core.set_audio(on_audio);
+    core.set_audio_batch(on_audio_batch);
+    core.set_input_poll(on_poll);
+    core.set_input_state(on_input);
+    return true;
+}
+
+/* ---- keeping progress ---- */
+static const Game *game;
+static void *sram_seen;                    /* cartridge save as last written to the card */
+
+static void sram_load(void)
+{
+    char p[512];
+    size_t n = core.mem_size(RETRO_MEMORY_SAVE_RAM), got;
+    void *m = core.mem(RETRO_MEMORY_SAVE_RAM);
+    if (!n || !m) return;
+    save_path(game, "srm", p);
+    unsigned char *d = file_read(p, &got, 1 << 24);
+    if (d) memcpy(m, d, got < n ? got : n);
+    free(d);
+    if ((sram_seen = malloc(n))) memcpy(sram_seen, m, n);
+}
+
+static void sram_save(bool background)
+{
+    char p[512];
+    size_t n = core.mem_size(RETRO_MEMORY_SAVE_RAM);
+    void *m = core.mem(RETRO_MEMORY_SAVE_RAM);
+    if (!sram_seen || !m || !memcmp(sram_seen, m, n)) return;
+    memcpy(sram_seen, m, n);
+    save_path(game, "srm", p);
+    file_save(p, m, n, background);
+}
+
+static void progress_save(bool background)
+{
+    char p[512];
+    sram_save(background);
+    size_t n = core.state_size();
+    void *b = n ? malloc(n) : NULL;
+    if (b && core.state_save(b, n)) {
+        save_path(game, "state", p);
+        file_save(p, b, n, background);
+    }
+    free(b);
+}
+
+/* If going on from a saved moment crashed last time, don't fall into the same hole again. */
+static void trap(bool set)
+{
+    char p[512];
+    save_path(game, "loading", p);
+    if (set) file_save(p, "x", 1, false); else unlink(p);
+}
+
+static void progress_load(void)
+{
+    char p[512], bad[512];
+    size_t n;
+    save_path(game, "state", p);
+    save_path(game, "loading", bad);
+    if (access(bad, F_OK) == 0) {
+        printf("%s: saved moment looks broken, setting it aside\n", game->id);
+        unlink(bad);
+        save_path(game, "state.bad", bad);
+        rename(p, bad);
+        return;
+    }
+    unsigned char *d = file_read(p, &n, 1 << 26);
+    if (!d) return;
+    trap(true);
+    if (!core.state_load(d, n)) printf("%s: could not go on from the saved moment\n", game->id);
+    free(d);
+}
+
+/* ---- pause screen ---- */
+typedef enum { PAUSE_GO_ON, PAUSE_HOME, PAUSE_RESTART, PAUSE_POWER_OFF } Pause;
+
+static Pause pause_menu(void)
+{
+    static const char *item[] = { "Keep playing", "Pick another game", "Start over" };
+    static const Px dot[] = { C_GREEN, C_SUN, C_RED };
+    static Px under[W * H];
+    int at = 0;
+    bool sure = false;
+    memcpy(under, fb, sizeof fb);
+    for (;;) {
+        memcpy(fb, under, sizeof fb);
+        ui_dim(140);
+        ui_box(120, 90, 400, 300, 28, C_CARD, 255);
+        ui_text(W / 2, 104, sure ? "Really start over?" : "Taking a break", 36, C_INK, 0, 380);
+        for (int i = 0; i < 3; i++) {
+            const char *s = sure ? (i == 0 ? "No, go back" : i == 1 ? NULL : "Yes, start over") : item[i];
+            int y = 164 + i * 70;
+            if (!s) continue;
+            if (i == at) ui_box(144, y, 352, 60, 20, C_SUN, 255);
+            ui_circle(180, y + 30, 14, i == at && dot[i] == C_SUN ? C_CARD : dot[i], 255);
+            ui_text(208, y + 14, s, 30, i == at ? 0x2b2d6e : C_INK, -1, 280);
+        }
+        plat_present(true);
+        plat_sleep(5);
+        alarm(STUCK_AFTER);
+        unsigned k = plat_poll();
+        int step = sure ? 2 : 1;
+        if (k & K_DOWN) at = at + step > 2 ? 0 : at + step;
+        if (k & K_UP) at = at - step < 0 ? 2 : at - step;
+        volume_keys(k);
+        if (k & (K_B | K_MENU)) {
+            if (!sure) at = 0;
+            else { sure = false; at = 0; continue; }
+        } else if (k & K_POWER) {
+            alarm(0);
+            if (!nap()) { memcpy(fb, under, sizeof fb); return PAUSE_POWER_OFF; }
+            continue;
+        } else if (!(k & (K_A | K_START))) continue;
+        if (at == 2 && !sure) { sure = true; at = 0; continue; }
+        if (at == 0 && sure) { sure = false; continue; }
+        memcpy(fb, under, sizeof fb);
+        return at == 0 ? PAUSE_GO_ON : at == 1 ? PAUSE_HOME : PAUSE_RESTART;
+    }
+}
+
+/* ---- the game's own process ---- */
+static void hud(int left, long long volume_until)
+{
+    char s[64];
+    if (plat_ms() < volume_until) screen_volume(state.volume);
+    int over = 0;
+    if (left <= 60) snprintf(s, sizeof s, "%d", left), over = 1;
+    else if (left <= 300 && left > 294) snprintf(s, sizeof s, "5 more minutes!"), over = 1;
+    if (over) {
+        int w = ui_text_width(s, 28) + 36;
+        ui_box(W - w - 12, 12, w, 44, 22, left <= 60 ? C_RED : C_SUN, 235);
+        ui_text(W - w / 2 - 12, 18, s, 28, left <= 60 ? C_INK : 0x2b2d6e, 0, 0);
+    }
+}
+
+static GameEnd leave(GameEnd e, const Px *last)
+{
+    memcpy(fb, last, sizeof fb);
+    alarm(60);
+    plat_audio_close();
+    progress_save(false);
+    trap(false);
+    game_snapshot(game);
+    state_save(false);
+    return e;
+}
+
+static GameEnd play(bool start_over)
+{
+    static Px clean[W * H];                /* the last picture without anything drawn over it */
+    char ext[8], path[512], tmp[32];
+    size_t size = 0;
+    struct retro_system_info si = {0};
+    struct retro_game_info gi = {0};
+
+    if (!core_open(game->sys->core)) return GAME_BROKEN;
+    core.system_info(&si);
+    if (*game->sys->ext) {
+        gi.data = game_load(game, &size, ext, path);
+        gi.size = size;
+        if (!gi.data) { printf("%s: can't read it\n", game->id); return GAME_BROKEN; }
+        if (!path[0]) {                    /* came out of a zip */
+            snprintf(tmp, sizeof tmp, "/tmp/game.%s", ext);
+            snprintf(path, sizeof path, "%s", tmp);
+            FILE *f = si.need_fullpath ? fopen(tmp, "wb") : NULL;
+            if (f) { fwrite(gi.data, 1, size, f); fclose(f); }
+        }
+        gi.path = path;
+    }
+    if (!core.load(*game->sys->ext ? &gi : NULL)) { printf("%s: the emulator said no\n", game->id); return GAME_BROKEN; }
+    core.av_info(&av);
+    want_aspect = game->sys->aspect;
+    core.port_device(0, RETRO_DEVICE_JOYPAD);
+    printf("%s: %ux%u %.2f fps %.0f Hz\n", game->id, av.geometry.base_width, av.geometry.base_height,
+           av.timing.fps, av.timing.sample_rate);
+    if (av.timing.fps < 1) av.timing.fps = 60;
+    sram_load();
+    if (start_over) { char p[512]; save_path(game, "state", p); unlink(p); }
+    else progress_load();
+    sound_on = plat_audio_open();
+
+    long long last = plat_ms(), next_frame = last * 1000, volume_until = 0, next_check = 0;
+    long long next_sram = last + 10000, next_state = last + SNAPSHOT_EVERY, next_usage = last + 30000;
+    int frames = 0, ms_played = 0, left = UNLIMITED;
+    unsigned swallow = ~0u;                /* buttons still down from before don't count */
+    ui_clear(0, 0);
+    memcpy(clean, fb, sizeof fb);
+
+    for (;;) {
+        alarm(STUCK_AFTER);
+        unsigned k = plat_poll();
+        swallow &= keys_held;
+        pad = keys_held & ~swallow;
+        if (volume_keys(k)) volume_until = plat_ms() + 1500;
+
+        if (k & (K_MENU | K_POWER)) {
+            memcpy(fb, clean, sizeof fb);
+            plat_audio_close();
+            progress_save(true);
+            Pause p = PAUSE_GO_ON;
+            if (k & K_POWER) {
+                alarm(0);
+                if (!nap()) return leave(GAME_POWER_OFF, clean);
+            } else p = pause_menu();
+            if (p == PAUSE_POWER_OFF) return leave(GAME_POWER_OFF, clean);
+            if (p == PAUSE_HOME) return leave(GAME_HOME, clean);
+            if (p == PAUSE_RESTART) core.reset();
+            sound_on = plat_audio_open();
+            swallow = ~0u;
+            last = plat_ms();
+            next_frame = last * 1000;
+            next_check = 0;
+            continue;
+        }
+
+        drew = false;
+        core.run();
+        if (drew) memcpy(clean, fb, sizeof fb);
+        else memcpy(fb, clean, sizeof fb);
+        hud(left, volume_until);
+        plat_present(false);
+        play_sound();
+        if (!sound_on) {                   /* nothing to pace us, so use the clock */
+            next_frame += (long long)(1000000 / av.timing.fps);
+            long long wait = next_frame / 1000 - plat_ms();
+            if (wait > 0) plat_sleep(wait); else if (wait < -200) next_frame = plat_ms() * 1000;
+        }
+        if (++frames == 180) trap(false);
+
+        long long now = plat_ms();
+        ms_played += now - last > 1000 ? 1000 : now - last;
+        last = now;
+        state.usage.used_sec += ms_played / 1000;
+        ms_played %= 1000;
+        if (now >= next_check) {
+            Now n;
+            next_check = now + 500;
+            plat_now(&n);
+            policy_roll_day(&state.usage, &n);
+            left = policy_remaining(&settings.limits, &state.usage, &n, NULL);
+            if (left <= 0) return leave(GAME_TIME_UP, clean);
+            if (battery_empty()) return leave(GAME_LOW_BATTERY, clean);
+        }
+        if (now >= next_usage) { state_save(true); next_usage = now + 30000; }
+        else if (now >= next_sram) { sram_save(true); next_sram = now + 10000; }
+        else if (now >= next_state && frames > 180) { progress_save(true); next_state = now + SNAPSHOT_EVERY; }
+    }
+}
+
+GameEnd game_play(const Game *g, bool start_over)
+{
+    int st;
+    file_wait();
+    fflush(stdout);
+    pid_t pid = fork();
+    if (pid < 0) return GAME_BROKEN;
+    if (pid == 0) {
+        game = g;
+        GameEnd e = play(start_over);
+        file_wait();
+        fflush(stdout);
+        _exit(e);                          /* the emulator's own clean-up has nothing to add */
+    }
+    while (waitpid(pid, &st, 0) < 0 && errno == EINTR) {}
+    state_load();                          /* the game process kept the time */
+    if (WIFEXITED(st) && WEXITSTATUS(st) <= GAME_BROKEN) return WEXITSTATUS(st);
+    printf("%s: stopped by signal %d\n", g->id, WIFSIGNALED(st) ? WTERMSIG(st) : 0);
+    return GAME_BROKEN;
+}

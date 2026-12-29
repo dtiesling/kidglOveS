@@ -1,0 +1,3 @@
+::sysinit:/usr/lib/kidgloves/boot
+::respawn:/usr/lib/kidgloves/session
+::ctrlaltdel:/sbin/reboot

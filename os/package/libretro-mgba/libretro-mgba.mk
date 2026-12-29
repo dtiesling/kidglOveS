@@ -1,0 +1,12 @@
+LIBRETRO_MGBA_VERSION = e31759b24e7a4e3899285ff720d7b573ac328ae7
+LIBRETRO_MGBA_SITE = https://github.com/libretro/mgba/archive
+LIBRETRO_MGBA_SOURCE = $(LIBRETRO_MGBA_VERSION).tar.gz
+LIBRETRO_MGBA_LICENSE = MPL-2.0
+LIBRETRO_MGBA_CONF_OPTS = -DLIBMGBA_ONLY=ON -DBUILD_LIBRETRO=ON
+
+define LIBRETRO_MGBA_INSTALL_TARGET_CMDS
+	$(INSTALL) -D -m 0755 $(LIBRETRO_MGBA_BUILDDIR)/mgba_libretro.so \
+		$(TARGET_DIR)/usr/lib/libretro/mgba_libretro.so
+endef
+
+$(eval $(cmake-package))
