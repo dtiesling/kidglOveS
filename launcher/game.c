@@ -13,11 +13,11 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-#define SNAPSHOT_EVERY 120000              /* ms between safety copies of the game */
+#define SNAPSHOT_EVERY 30000               /* ms between safety copies of the game */
 #define STUCK_AFTER 15                     /* seconds without a frame */
 
 static struct {
-    void (*init)(void), (*deinit)(void), (*run)(void), (*reset)(void), (*unload)(void);
+    void (*init)(void), (*deinit)(void), (*run)(void), (*unload)(void);
     void (*set_environment)(retro_environment_t);
     void (*set_video)(retro_video_refresh_t);
     void (*set_audio)(retro_audio_sample_t);
@@ -269,7 +269,7 @@ static bool core_open(const char *name)
     void *so = dlopen(p, RTLD_NOW | RTLD_LOCAL);
     if (!so) { printf("%s\n", dlerror()); return false; }
 #define GET(field, sym) if (!(*(void **)&core.field = dlsym(so, "retro_" sym))) { printf("%s: no " sym "\n", p); return false; }
-    GET(init, "init") GET(deinit, "deinit") GET(run, "run") GET(reset, "reset") GET(unload, "unload_game")
+    GET(init, "init") GET(deinit, "deinit") GET(run, "run") GET(unload, "unload_game")
     GET(set_environment, "set_environment") GET(set_video, "set_video_refresh") GET(set_audio, "set_audio_sample")
     GET(set_audio_batch, "set_audio_sample_batch") GET(set_input_poll, "set_input_poll")
     GET(set_input_state, "set_input_state") GET(system_info, "get_system_info") GET(av_info, "get_system_av_info")
@@ -351,55 +351,8 @@ static void progress_load(void)
     unsigned char *d = file_read(p, &n, 1 << 26);
     if (!d) return;
     trap(true);
-    if (!core.state_load(d, n)) printf("%s: could not go on from the saved moment\n", game->id);
+    printf("%s: %s\n", game->id, core.state_load(d, n) ? "going on where it was left" : "could not go on from the saved moment");
     free(d);
-}
-
-/* ---- pause screen ---- */
-typedef enum { PAUSE_GO_ON, PAUSE_HOME, PAUSE_RESTART, PAUSE_POWER_OFF } Pause;
-
-static Pause pause_menu(void)
-{
-    static const char *item[] = { "Keep playing", "Pick another game", "Start over" };
-    static const Px dot[] = { C_GREEN, C_SUN, C_RED };
-    static Px under[W * H];
-    int at = 0;
-    bool sure = false;
-    memcpy(under, fb, sizeof fb);
-    for (;;) {
-        memcpy(fb, under, sizeof fb);
-        ui_dim(140);
-        ui_box(120, 90, 400, 300, 28, C_CARD, 255);
-        ui_text(W / 2, 104, sure ? "Really start over?" : "Taking a break", 36, C_INK, 0, 380);
-        for (int i = 0; i < 3; i++) {
-            const char *s = sure ? (i == 0 ? "No, go back" : i == 1 ? NULL : "Yes, start over") : item[i];
-            int y = 164 + i * 70;
-            if (!s) continue;
-            if (i == at) ui_box(144, y, 352, 60, 20, C_SUN, 255);
-            ui_circle(180, y + 30, 14, i == at && dot[i] == C_SUN ? C_CARD : dot[i], 255);
-            ui_text(208, y + 14, s, 30, i == at ? 0x2b2d6e : C_INK, -1, 280);
-        }
-        plat_present(true);
-        plat_sleep(5);
-        alarm(STUCK_AFTER);
-        unsigned k = plat_poll();
-        int step = sure ? 2 : 1;
-        if (k & K_DOWN) at = at + step > 2 ? 0 : at + step;
-        if (k & K_UP) at = at - step < 0 ? 2 : at - step;
-        volume_keys(k);
-        if (k & (K_B | K_MENU)) {
-            if (!sure) at = 0;
-            else { sure = false; at = 0; continue; }
-        } else if (k & K_POWER) {
-            alarm(0);
-            if (!nap()) { memcpy(fb, under, sizeof fb); return PAUSE_POWER_OFF; }
-            continue;
-        } else if (!(k & (K_A | K_START))) continue;
-        if (at == 2 && !sure) { sure = true; at = 0; continue; }
-        if (at == 0 && sure) { sure = false; continue; }
-        memcpy(fb, under, sizeof fb);
-        return at == 0 ? PAUSE_GO_ON : at == 1 ? PAUSE_HOME : PAUSE_RESTART;
-    }
 }
 
 /* ---- the game's own process ---- */
@@ -429,7 +382,7 @@ static GameEnd leave(GameEnd e, const Px *last)
     return e;
 }
 
-static GameEnd play(bool start_over)
+static GameEnd play(void)
 {
     static Px clean[W * H];                /* the last picture without anything drawn over it */
     char ext[8], path[512], tmp[32];
@@ -459,8 +412,7 @@ static GameEnd play(bool start_over)
            av.timing.fps, av.timing.sample_rate);
     if (av.timing.fps < 1) av.timing.fps = 60;
     sram_load();
-    if (start_over) { char p[512]; save_path(game, "state", p); unlink(p); }
-    else progress_load();
+    progress_load();
     sound_on = plat_audio_open();
 
     long long last = plat_ms(), next_frame = last * 1000, volume_until = 0, next_check = 0;
@@ -477,18 +429,13 @@ static GameEnd play(bool start_over)
         pad = keys_held & ~swallow;
         if (volume_keys(k)) volume_until = plat_ms() + 1500;
 
-        if (k & (K_MENU | K_POWER)) {
+        if (k & K_MENU) return leave(GAME_HOME, clean);
+        if (k & K_POWER) {
             memcpy(fb, clean, sizeof fb);
             plat_audio_close();
             progress_save(true);
-            Pause p = PAUSE_GO_ON;
-            if (k & K_POWER) {
-                alarm(0);
-                if (!nap()) return leave(GAME_POWER_OFF, clean);
-            } else p = pause_menu();
-            if (p == PAUSE_POWER_OFF) return leave(GAME_POWER_OFF, clean);
-            if (p == PAUSE_HOME) return leave(GAME_HOME, clean);
-            if (p == PAUSE_RESTART) core.reset();
+            alarm(0);
+            if (!nap()) return leave(GAME_POWER_OFF, clean);
             sound_on = plat_audio_open();
             swallow = ~0u;
             last = plat_ms();
@@ -531,7 +478,7 @@ static GameEnd play(bool start_over)
     }
 }
 
-GameEnd game_play(const Game *g, bool start_over)
+GameEnd game_play(const Game *g)
 {
     int st;
     file_wait();
@@ -540,7 +487,7 @@ GameEnd game_play(const Game *g, bool start_over)
     if (pid < 0) return GAME_BROKEN;
     if (pid == 0) {
         game = g;
-        GameEnd e = play(start_over);
+        GameEnd e = play();
         file_wait();
         fflush(stdout);
         _exit(e);                          /* the emulator's own clean-up has nothing to add */

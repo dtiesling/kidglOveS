@@ -7,24 +7,27 @@
 #include <string.h>
 
 #define COLS 3
-#define ROWS 2
-#define PAGE (COLS * ROWS)
+#define ROW_H 190
+#define ROWS 3                             /* two whole rows, and a peek at the next */
+#define PAGE (COLS * 2)
+#define SLOTS (COLS * ROWS)
 #define TILE_W 184
 #define TILE_H 134
 #define NAP_AFTER 180000                   /* ms without a button on the shelf */
 
 static int shelf[4096], nshelf;            /* the games that aren't hidden */
-static struct { int game; Image im; bool tried; } pic[PAGE];
+static struct { int game; Image im; bool tried; } pic[SLOTS];
 
 static void shelf_build(void)
 {
     nshelf = 0;
     for (int i = 0; i < ngames && nshelf < 4096; i++) if (!games[i].hidden) shelf[nshelf++] = i;
-    for (int i = 0; i < PAGE; i++) { ui_free_image(&pic[i].im); pic[i].tried = false; }
+    for (int i = 0; i < SLOTS; i++) { ui_free_image(&pic[i].im); pic[i].tried = false; }
 }
 
-static void draw_tile(int slot, int g, int x, int y, bool on)
+static void draw_tile(int g, int x, int y, bool on)
 {
+    int slot = g % SLOTS;
     const Game *game = &games[g];
     if (!pic[slot].tried || pic[slot].game != g) {
         ui_free_image(&pic[slot].im);
@@ -40,38 +43,24 @@ static void draw_tile(int slot, int g, int x, int y, bool on)
         char first[5] = {0};
         first[0] = game->name[0];
         for (int i = 1; i < 4 && (game->name[i] & 0xc0) == 0x80; i++) first[i] = game->name[i];
-        ui_text(x + TILE_W / 2, y + 22, strcmp(game->name, "2048") ? first : "2048", strcmp(game->name, "2048") ? 84 : 64, C_INK, 0, 0);
-        ui_text(x + TILE_W / 2, y + TILE_H - 28, game->sys->label, 18, C_INK, 0, TILE_W - 16);
+        ui_text(x + TILE_W / 2, y + 30, strcmp(game->name, "2048") ? first : "2048", strcmp(game->name, "2048") ? 84 : 64, C_INK, 0, 0);
     }
     ui_text(x + TILE_W / 2, y + TILE_H + 9, game->name, 23, on ? C_SUN : C_INK, 0, TILE_W);
 }
 
-static void draw_shelf(int at, int left, const Now *n)
+/* Nothing but the games. Only a nearly empty battery earns a place next to them. */
+static void draw_shelf(int at)
 {
-    char s[64];
+    static int top;                        /* first row in view */
     bool charging;
-    int batt = plat_battery(&charging), page = nshelf ? at / PAGE : 0, pages = (nshelf + PAGE - 1) / PAGE;
+    int batt = plat_battery(&charging), row = at / COLS;
+    if (row < top) top = row;
+    if (row > top + 1) top = row - 1;
     ui_clear(C_BG1, C_BG2);
-    ui_text(24, 12, "Pick a game!", 34, C_INK, -1, 0);
-    screen_battery(W - 72, 20, batt, charging);
-    if (left != UNLIMITED) {
-        int m = (left + 59) / 60;
-        if (m >= 100) snprintf(s, sizeof s, "%d h %d min", m / 60, m % 60); else snprintf(s, sizeof s, "%d min", m);
-        int w = ui_text_width(s, 24) + 28;
-        ui_box(W - 88 - w, 14, w, 36, 18, m <= 5 ? C_RED : C_CARD, 255);
-        ui_text(W - 88 - w / 2, 18, s, 24, C_INK, 0, 0);
-    }
-    for (int i = page * PAGE; i < nshelf && i < (page + 1) * PAGE; i++) {
-        int k = i - page * PAGE;
-        draw_tile(k, shelf[i], 24 + k % COLS * 204, 70 + k / COLS * 186, i == at);
-    }
-    if (!nshelf) ui_text(W / 2, 200, "The shelf is empty", 36, C_SOFT, 0, 0);
-    for (int i = 0; pages > 1 && pages <= 24 && i < pages; i++)
-        ui_circle(W / 2 - (pages - 1) * 9 + i * 18, 438, i == page ? 6 : 4, i == page ? C_SUN : C_SOFT, 255);
-    if (nshelf) screen_button(24, 446, "A", "Play");
-    ui_text(W - 24, 451, n->valid ? "Grown-ups: hold START + SELECT" : "Grown-ups: the clock needs setting (hold START + SELECT)",
-            18, n->valid ? C_SOFT : C_SUN, 1, 480);
-    if (ngames <= 1) ui_text(W / 2, 300, "Grown-ups: put games in the Games folder on the card", 22, C_SOFT, 0, 600);
+    for (int i = top * COLS; i < nshelf && i < (top + ROWS) * COLS; i++)
+        draw_tile(shelf[i], 24 + i % COLS * 204, 28 + (i / COLS - top) * ROW_H, i == at);
+    if (!nshelf) ui_text(W / 2, 210, "No games yet", 36, C_SOFT, 0, 0);
+    if (batt >= 0 && batt <= 15 && !charging) screen_battery(W - 60, 8, batt, charging);
 }
 
 static void show_for(int ms)
@@ -102,10 +91,10 @@ int main(int argc, char **argv)
     if (getenv("KG_CARD_TROUBLE")) {
         screen_message("The card needs help", "Grown-ups: check it on a computer. Nothing will be saved.", C_RED);
         show_for(8000);
-    } else parent_first_run();
+    }
     shelf_build();
 
-    int at = 0, combo = 0, held_dir = 0, last_left = -1, last_batt = -1;
+    int at = 0, combo = 0, held_dir = 0, last_batt = -1;
     long long quiet_since = plat_ms(), volume_until = 0, next_look = 0;
     bool redraw = true, asked_time_up = false, last_charging = false;
     for (;;) {
@@ -118,7 +107,6 @@ int main(int argc, char **argv)
         plat_now(&n);
         policy_roll_day(&state.usage, &n);
         int left = policy_remaining(&settings.limits, &state.usage, &n, &why);
-        if ((left + 59) / 60 != last_left) { last_left = (left + 59) / 60; redraw = true; }
         if (left > 0) { if (asked_time_up) redraw = true; asked_time_up = false; }
         if (now >= next_look) {
             bool c;
@@ -166,7 +154,7 @@ int main(int argc, char **argv)
                 plat_present(true);
                 library_played(&games[shelf[at]]);   /* moves it to games[0] */
                 state_save(false);
-                GameEnd e = game_play(&games[0], false);
+                GameEnd e = game_play(&games[0]);
                 if (e == GAME_POWER_OFF) return 0;
                 if (e == GAME_LOW_BATTERY) return goodbye("The battery is empty. Time to charge!");
                 if (e == GAME_BROKEN) {
@@ -184,10 +172,8 @@ int main(int argc, char **argv)
 
         if (volume_until && now >= volume_until) { volume_until = 0; redraw = true; state_save(false); }
         if (redraw) {
-            if (asked_time_up) {
-                screen_time_up(why);
-                ui_text(W / 2, 440, "Grown-ups: hold START + SELECT", 18, C_SOFT, 0, 0);
-            } else draw_shelf(at, left, &n);
+            if (asked_time_up) screen_time_up(why);
+            else draw_shelf(at);
             if (volume_until) screen_volume(state.volume);
             plat_present(true);
             redraw = false;

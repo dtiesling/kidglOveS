@@ -24,7 +24,6 @@ bool battery_empty(void);
 /* Volume keys, wherever we are. True if the volume changed. */
 bool volume_keys(unsigned pressed);
 
-void parent_first_run(void);
-/* Asks for the PIN, then shows the grown-ups' menu. True = power off. */
+/* Asks for the PIN (or, the first time, to make one), then shows the grown-ups' menu. True = power off. */
 bool parent_menu(void);
 #endif

@@ -67,7 +67,7 @@ class VM:
         try: self.p.wait(seconds)
         except subprocess.TimeoutExpired: self.p.kill(); raise AssertionError(f"{self.name}: did not power off")
 
-SUN, TILE_2048 = (255, 210, 63), (227, 155, 45)
+TILE_2048, PAPER = (227, 155, 45), (250, 248, 239)       # PAPER: 2048's own background
 
 def part2():
     d = json.loads(subprocess.check_output(["sfdisk", "--json", str(CARD)]))["partitiontable"]["partitions"]
@@ -87,15 +87,16 @@ try:
     shutil.copy(IMAGES / "kidgloves-rg35xxpro.img", CARD)
     os.truncate(CARD, 2 << 30)                              # as if written to a 2 GB card
     vm = VM("first")
-    vm.until("the PIN screen", 320, 262, SUN, 90, "pin")
-    print(f"ok    first start: PIN screen after {time.time() - t0:.0f} s")
-    for _ in range(8): vm.key("x")
-    vm.until("the shelf", 40, 100, TILE_2048, 10, "shelf")
-    print("ok    PIN made, shelf shown")
+    vm.until("the games", 40, 60, TILE_2048, 90, "shelf")
+    print(f"ok    first start: straight to the games after {time.time() - t0:.0f} s")
     vm.key("x", wait=4); vm.shot("game")
-    vm.key("esc"); vm.shot("pause"); vm.key("down"); vm.key("x", wait=1.5); vm.shot("after")
+    vm.key("esc", wait=2); vm.until("the games again", 116, 50, PAPER, 10, "after")
+    print("ok    played, MENU went back to the games")
+    vm.key("ret", "shift_r", ms=2500, wait=1); vm.shot("pin")
+    for _ in range(8): vm.key("x")                          # make the PIN 5555
+    vm.key("esc", wait=1)
     turn_off(vm)
-    print("ok    played, turned off")
+    print("ok    PIN made, turned off")
     files = mtools("mdir", "-/", "-b", "::")
     for f in ("Games", "settings.ini", "state.txt", "builtin~2048.state", "boot.txt", "READ ME.txt"):
         assert f in files, f"{f} is not on the card:\n{files}"
@@ -106,17 +107,17 @@ try:
     gba = WORK / "Orange Orchard.gba"; gba.write_bytes(make_roms.gba())
     mtools("mcopy", str(rom), "::Games/"); mtools("mcopy", str(gba), "::Games/")
     t0 = time.time(); vm = VM("second")
-    vm.until("the shelf", 40, 100, (250, 248, 239), 90, "shelf")   # 2048's own picture now
+    vm.until("the games", 116, 50, PAPER, 90, "shelf")
     print(f"ok    second start: shelf after {time.time() - t0:.0f} s")
     vm.key("right"); vm.key("x"); vm.until("green game", 320, 240, (0, 255, 0), 15, "gbc")
-    vm.key("esc"); vm.key("down"); vm.key("x", wait=1.5)
+    vm.key("esc", wait=2)
     vm.key("right"); vm.key("right"); vm.key("x"); vm.until("orange game", 320, 240, (255, 132, 0), 15, "gba")
-    vm.key("esc"); vm.key("down"); vm.key("x", wait=1.5)
+    vm.key("esc", wait=2)
     print("ok    added games play")
     # cut the power with the card in use: the next start must repair it and keep everything
     vm.p.kill(); vm.p.wait()
     vm = VM("third")
-    vm.until("the shelf", 40, 100, (255, 132, 0), 90, "shelf")
+    vm.until("the games", 116, 95, (255, 132, 0), 90, "shelf")
     turn_off(vm)
     log = mtools("mtype", "::Logs/boot.txt")
     assert "checking the card" in log, log[:1500]

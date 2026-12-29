@@ -12,11 +12,14 @@ PICTURES Put a .png or .jpg with the same name next to the game:
              Games/Space Cat.png
          Without one, the shelf shows where the game was left off.
 
-MENU     On the shelf, hold START + SELECT for one second.
+SETTINGS With the games on screen, hold START + SELECT for one second.
+         The first time, you make a PIN. Do it before a child does.
          Forgot the PIN? It is in settings.ini on this card:
          right-click it, Open With, TextEdit.
 
-SAVES    are in "Saves". Copy that folder to back everything up.
+SAVES    happen by themselves. MENU goes back to the games.
+         Copy the "Saves" folder to back everything up. To start a game
+         from the beginning, delete its .state file there.
 
 EJECT    Always eject KIDGLOVES and KGBOOT in Finder before taking the
          card out. KGBOOT is the system: leave it as it is.

@@ -281,6 +281,9 @@ bool parent_menu(void)
     int at = 0, given = 0;
     long long quit_at = plat_ms() + 120000;    /* don't leave this open for small hands */
     if (!pin_ask()) return false;
+    Now now;
+    plat_now(&now);
+    if (!now.valid) clock_screen("Set this once and the handheld remembers it");
     for (;;) {
         char s[COUNT][32] = {{0}};
         Now n;
@@ -349,12 +352,4 @@ bool parent_menu(void)
             return false;
         }
     }
-}
-
-void parent_first_run(void)
-{
-    if (!settings.pin[0]) pin_choose(false);
-    Now n;
-    plat_now(&n);
-    if (!n.valid) clock_screen("Set this once and the handheld remembers it");
 }

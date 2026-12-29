@@ -2,8 +2,8 @@
 
 A small operating system that turns an Anbernic RG35XX Pro into a kid's game shelf.
 
-It starts straight into a page of big pictures. Pick one, press A, play. Everything else is
-for grown-ups, behind a PIN.
+It starts straight into the games: a page of big pictures and nothing else. Pick one, press A,
+play. Press MENU to go back to the games.
 
 > **Status: not yet tried on a real RG35XX Pro.** The interface, the emulators and the whole
 > system image are tested in emulation. The bootloader, screen, buttons, sound, battery and
@@ -12,12 +12,12 @@ for grown-ups, behind a PIN.
 ## What it does
 
 **For kids**
-- One shelf for all consoles, with the last games played in front. No menus, no settings.
-- Every game goes on exactly where it was left, always.
-- MENU pauses: keep playing, pick another game, or start over.
+- One shelf for all consoles, with the last games played in front. No menus, no settings, no labels.
+- Every game saves itself and goes on exactly where it was left. There are no saves to manage.
+- MENU saves and goes straight back to the games.
 - A gentle countdown before time is up. Games are saved first.
 
-**For grown-ups** (hold START + SELECT on the shelf)
+**For grown-ups** (hold START + SELECT for a second; nothing on screen gives this away)
 - Minutes per day, bedtime and wake-up time, and "15 more minutes".
 - Loudest volume, brightness, and which games are on the shelf.
 - Offline by construction: the kernel has no networking in it at all.
@@ -45,8 +45,9 @@ These steps are for a Mac.
    [balenaEtcher](https://etcher.balena.io). [docs/first-test.md](docs/first-test.md) has the
    details. Leave the card that came with the device alone.
 2. Put it in the TF1 slot and switch on. The first start prepares the rest of the card,
-   then asks you to make a PIN and set the clock.
-3. Hold START + SELECT and choose "Turn off". Put the card in your Mac and drag your games into
+   then shows the games.
+3. Hold START + SELECT, make a PIN and set the clock. Do this before handing it over: whoever
+   gets there first picks the PIN. Then choose "Turn off". Put the card in your Mac and drag your games into
    the `Games` folder of the drive called KIDGLOVES in Finder. `READ ME.txt` there explains
    pictures, saves and the PIN. Ignore the other drive, KGBOOT: that is the system.
 4. Eject both drives in Finder before taking the card out.
@@ -57,6 +58,9 @@ Good to know:
 - The power button turns the screen off. After three minutes it saves and powers down.
 - Limits stop a child with the handheld, not one with a computer: settings and PIN are
   plain text on the card, so that a grown-up can't get locked out.
+- To start a game from the very beginning, use the game's own menu, or delete its `.state` file
+  from the `Saves` folder. Some games also have a button combination for it.
+- If the power is cut mid-game, at most about half a minute of play is lost.
 - The clock has no time zone. Change it by hand for daylight saving.
 - There is no HDMI output and no second-card support yet.
 

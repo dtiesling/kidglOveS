@@ -39,10 +39,11 @@ the wrong disk.** Nothing is shown while it works; Ctrl-T shows progress.
 
 Tick these off:
 
-- [ ] PIN screen appears, right way up, colours right (dark blue to purple)
+- [ ] The game 2048 appears, right way up, colours right (orange on dark blue to purple)
+- [ ] Holding START + SELECT for a second asks you to make a PIN and set the clock
 - [ ] D-pad, A, B, X, Y, START, SELECT, MENU, L1, R1, L2, R2
 - [ ] Left stick moves on the shelf in the right directions
-- [ ] 2048 plays
+- [ ] 2048 plays; MENU goes straight back to the games; choosing it again goes on where you were
 - [ ] A Game Boy and a Super Nintendo game run smoothly, with clean sound
 - [ ] Volume buttons; loudest volume in the grown-ups' menu
 - [ ] Headphones silence the speaker

@@ -53,36 +53,51 @@ def goto(name):                                     # the shelf is in name order
 def one_game(name, color):
     def t():
         c = Card(name)
-        c.run("wait 5\n" + goto(name) + "shot shelf.ppm\npress A\nwait 150\nshot game.ppm\npress MENU\nwait 5\n"
-              "shot pause.ppm\npress DOWN\npress A\nwait 10\nshot after.ppm")
+        c.run("wait 5\n" + goto(name) + "shot shelf.ppm\npress A\nwait 150\nshot game.ppm\npress MENU\nwait 3\nshot after.ppm")
         assert near(c.pixel("game.ppm"), color), f"{name}: picture is {c.pixel('game.ppm')}\n{c.log}"
         s = c.saves()
         assert f"{name}.state" in s and f"{name}.pic" in s, s
         assert f"{name}.loading" not in s
         assert (c.dir / "Saves/recent.txt").read_text().splitlines() == [name]
+        assert near(c.pixel("after.ppm", 10, 470), c.pixel("shelf.ppm", 10, 470), 2), "MENU did not go straight to the shelf"
+        c.run("wait 5\npress A\nwait 60\nshot again.ppm\npress MENU\nwait 3")
+        assert "going on where it was left" in c.log, f"{name}: did not pick up again\n{c.log}"
+        assert near(c.pixel("again.ppm"), color)
         return c
     t.__name__ = "game " + name
     return t
 
 def first_run():
+    """A brand-new card goes straight to the games; the PIN and clock wait for a grown-up."""
     c = Card("first", roms=False, ini=None)
-    c.run("wait 5\nshot pin.ppm\n" + "press A\n" * 4 + "wait 3\n" + "press RIGHT\n" + "press A\n" * 4 +   # mismatch
-          "wait 3\nshot mismatch.ppm\n" + "press A\n" * 8 + "wait 5\nshot clock.ppm\n" + "press UP\npress A\nwait 5\nshot empty.ppm",
-          KG_NO_CLOCK="1")
+    c.run("wait 5\nshot boot.ppm\npress A\nwait 60\npress MENU\nwait 5\nhold START+SELECT 70\nwait 5\nshot pin.ppm\n" + "press A\n" * 4 +
+          "wait 3\npress RIGHT\n" + "press A\n" * 4 + "wait 3\nshot mismatch.ppm\n" + "press A\n" * 8 +
+          "wait 5\nshot clock.ppm\npress UP\npress A\nwait 5\nshot menu.ppm\npress B\nwait 5\nshot shelf.ppm", KG_NO_CLOCK="1")
+    assert near(c.pixel("boot.ppm", 40, 60), (0xe3, 0x9b, 0x2d)), "the games are not the first thing on screen"
     assert "pin=5555" in (c.dir / "settings.ini").read_text()
-    assert near(c.pixel("empty.ppm", 40, 100), (0xe3, 0x9b, 0x2d)), "no shelf after setting up"
     return c
 
 def saves_and_resume():
     c = Card("resume")
-    name = "Forest Walk (Demo).gb"
-    c.run("wait 5\n" + goto(name) + "press A\nwait 200\npress MENU\nwait 3\npress DOWN\npress A\nwait 5")
-    first = (c.dir / f"Saves/{name}.srm").read_bytes()
-    # played last, so it is first on the shelf now; start over = the game boots again = counter + 1
-    c.run("wait 5\npress A\nwait 60\npress MENU\nwait 3\npress UP\npress A\nwait 3\npress DOWN\nwait 2\nshot sure.ppm\npress A\n"
-          "wait 700\npress MENU\nwait 3\npress DOWN\npress A\nwait 5")
-    second = (c.dir / f"Saves/{name}.srm").read_bytes()
-    assert (second[0] - first[0]) & 255 == 1, f"save counter {first[0]} -> {second[0]}\n{c.log}"
+    # 2048: make some moves, leave with MENU, power off, start again: the same board must be there
+    c.run("wait 5\npress A\nwait 60\npress START\nwait 30\n" + "press LEFT\nwait 20\npress DOWN\nwait 20\n" * 4 +
+          "wait 60\nshot left.ppm\npress MENU\nwait 5")
+    c.run("wait 5\npress A\nwait 60\nshot back.ppm\npress MENU\nwait 5")
+    left, back = (c.dir / "left.ppm").read_bytes(), (c.dir / "back.ppm").read_bytes()
+    assert len(set(left[15:])) > 5 and left == back, "2048 did not come back as it was left"
+    # The cartridge's own save: this game adds one each time it is switched on, but not when it goes on.
+    n = "Forest Walk (Demo).gb"
+    srm = c.dir / f"Saves/{n}.srm"
+    c.run("wait 5\n" + goto(n) + "press A\nwait 200\npress MENU\nwait 5"); first = srm.read_bytes()[0]
+    c.run("wait 5\npress A\nwait 200\npress MENU\nwait 5")
+    assert srm.read_bytes()[0] == first and "going on" in c.log
+    return c
+
+def pulled_battery():
+    """Even with no goodbye at all, at most half a minute of play is lost."""
+    c = Card("pulled")
+    c.run("wait 5\npress A\nwait 60\npress START\nwait 2200")     # the script just ends, mid-game
+    assert "builtin~2048.state" in c.saves(), c.saves()
     return c
 
 def daily_limit():
@@ -91,13 +106,13 @@ def daily_limit():
     (c.dir / "Saves/state.txt").write_text("day 20261231 used 850 bonus 0 pass 0 volume 50 seen 0\n")
     c.run("wait 5\nshot shelf.ppm\npress A\nwait 600\nshot countdown.ppm\nwait 2700\nshot over.ppm\n"
           "press B\nwait 3\npress A\nwait 60\nshot still.ppm\n" + PARENT + "shot menu.ppm\npress A\nwait 3\npress B\nwait 5\n"
-          "press A\nwait 120\nshot again.ppm\npress MENU\nwait 3\npress DOWN\npress A\nwait 5")
+          "press A\nwait 120\nshot again.ppm\npress MENU\nwait 5")
     s = c.state()
     assert 900 <= s["used"] <= 910 and s["bonus"] >= 900, s
     assert c.pixel("over.ppm", 320, 200) == c.pixel("still.ppm", 320, 200)
     assert c.pixel("again.ppm", 30, 240) != c.pixel("over.ppm", 30, 240)
     # next morning there is time again
-    c.run("wait 5\npress A\nwait 120\npress MENU\nwait 3\npress DOWN\npress A\nwait 5", now=NOON + 86400)
+    c.run("wait 5\npress A\nwait 120\npress MENU\nwait 5", now=NOON + 86400)
     s = c.state()
     assert s["day"] == 20270101 and s["used"] < 10 and s["bonus"] == 0, s
     return c
@@ -147,7 +162,7 @@ def crash_on_resume():
     s = c.dir / "Saves"; s.mkdir()
     n = "Forest Walk (Demo).gb"
     (s / f"{n}.state").write_bytes(b"junk" * 100); (s / f"{n}.loading").write_bytes(b"x")
-    c.run("wait 5\n" + goto(n) + "press A\nwait 250\nshot game.ppm\npress MENU\nwait 3\npress DOWN\npress A\nwait 3")
+    c.run("wait 5\n" + goto(n) + "press A\nwait 250\nshot game.ppm\npress MENU\nwait 3")
     assert f"{n}.state.bad" in c.saves() and f"{n}.loading" not in c.saves(), c.saves()
     return c
 
@@ -172,7 +187,7 @@ GAMES = {"Colour Hop.gbc": (0, 255, 0), "Forest Walk (Demo).gb": None, "Ice Slid
 CORE = {"gb": "gambatte", "gbc": "gambatte", "zip": "gambatte", "nes": "fceumm", "gba": "mgba", "sfc": "snes9x"}
 
 def main():
-    tests = [first_run, saves_and_resume, daily_limit, bedtime, wrong_pin, parent_settings, broken_games,
+    tests = [first_run, saves_and_resume, pulled_battery, daily_limit, bedtime, wrong_pin, parent_settings, broken_games,
              crash_on_resume, nap_and_power, empty_battery]
     skipped = []
     for n, col in GAMES.items():
