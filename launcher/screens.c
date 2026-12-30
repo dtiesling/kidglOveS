@@ -3,6 +3,7 @@
 #include "store.h"
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #define NAP_OFF_AFTER 180000               /* ms of screen-off before powering down */
@@ -318,6 +319,51 @@ static void games_screen(void)
     if (changed) settings_save();
 }
 
+/* Only the games that were left somewhere. It takes A twice: there is no way back. */
+static void over_screen(void)
+{
+    int *list = malloc(ngames * sizeof *list + 1), n = 0, at = 0, top = 0;
+    bool sure = false;
+    long long quit_at = plat_ms() + 120000;
+    for (int i = 0; list && i < ngames; i++) if (progress_kept(&games[i])) list[n++] = i;
+    for (;;) {
+        heading("Start a game over", !n ? "No game has been left halfway" :
+                game_built_in(&games[list[at]]) ? "The best score goes too" : "The game's own saves are kept");
+        if (n) panel(94, n < 7 ? n : 7, 48);
+        for (int i = top; i < n && i < top + 7; i++) {
+            const Game *g = &games[list[i]];
+            int y = 94 + 5 + (i - top) * 48;
+            Px soft = i == at ? C_WHITE : C_SOFT;
+            row_name(y, i == at, g->name, 255);
+            ui_text(308, y + 8, g->sys->label, 18, soft, -1, 130);
+            ui_text(W - 42, y + 5, !progress_kept(g) ? "Starts over" : sure && i == at ? "Sure?" : "Left halfway", 23, soft, 1, 0);
+        }
+        int x = 28;
+        if (n && progress_kept(&games[list[at]])) x = screen_button(x, 444, "A", sure ? "Yes, start over" : "Start over");
+        screen_button(x, 444, "B", sure ? "No" : "Done");
+        plat_present(true);
+        plat_sleep(5);
+        unsigned k = plat_poll();
+        if (k) quit_at = plat_ms() + 120000;
+        if ((k & K_MENU) || plat_ms() > quit_at) break;
+        if (k & K_B) { if (!sure) break; sure = false; continue; }
+        if (!n) continue;
+        int was = at;
+        if (k & K_UP) at = at ? at - 1 : n - 1;
+        if (k & K_DOWN) at = at < n - 1 ? at + 1 : 0;
+        if (k & K_L1) at = at > 7 ? at - 7 : 0;
+        if (k & K_R1) at = at + 7 < n ? at + 7 : n - 1;
+        if (at < top) top = at;
+        if (at > top + 6) top = at - 6;
+        if (at != was) sure = false;
+        else if ((k & K_A) && progress_kept(&games[list[at]])) {
+            if (sure) progress_forget(&games[list[at]]);
+            sure = !sure;
+        }
+    }
+    free(list);
+}
+
 static int step_in(const int *list, int n, int now, int d)
 {
     int i = 0;
@@ -329,7 +375,7 @@ static int step_in(const int *list, int n, int now, int d)
 bool parent_menu(void)
 {
     static const int minutes[] = { 0, 15, 30, 45, 60, 75, 90, 120, 150, 180, 240 };
-    enum { EXTRA, DAILY, BED, WAKE, LOUD, BRIGHT, GAMES, CLOCK, PIN, OFF, COUNT };
+    enum { EXTRA, DAILY, BED, WAKE, LOUD, BRIGHT, GAMES, OVER, CLOCK, PIN, OFF, COUNT };
     Limits *l = &settings.limits;
     int at = 0, given = 0;
     long long quit_at = plat_ms() + 120000;    /* don't leave this open for small hands */
@@ -354,10 +400,10 @@ bool parent_menu(void)
         snprintf(s[GAMES], 32, "%d", ngames);
         if (n.valid) clock_text(n.minute, s[CLOCK]); else strcpy(s[CLOCK], "Please set");
         static const char *name[COUNT] = { "Give 15 more minutes", "Play time each day", "Bedtime", "Wake-up time",
-            "Loudest volume", "Brightness", "Choose games", "Date and time", "Change PIN", "Turn off" };
+            "Loudest volume", "Brightness", "Choose games", "Start a game over", "Date and time", "Change PIN", "Turn off" };
         heading("For grown-ups", NULL);
-        panel(57, COUNT, 37);
-        for (int i = 0; i < COUNT; i++) row(57 + i * 37, i == at, name[i], s[i][0] ? s[i] : NULL, i >= DAILY && i <= BRIGHT);
+        panel(55, COUNT, 34);
+        for (int i = 0; i < COUNT; i++) row(55 + i * 34, i == at, name[i], s[i][0] ? s[i] : NULL, i >= DAILY && i <= BRIGHT);
         screen_button(screen_button(screen_button(28, 446, "<  >", "Change"), 446, "A", "Choose"), 446, "B", "Done");
         plat_present(true);
         plat_sleep(5);
@@ -393,6 +439,7 @@ bool parent_menu(void)
             given += 15;
             break;
         case GAMES: games_screen(); break;
+        case OVER: over_screen(); break;
         case CLOCK: clock_screen("Bedtime and daily play time need this"); break;
         case PIN: pin_choose(true); break;
         case OFF: settings_save(); state_save(false); return true;

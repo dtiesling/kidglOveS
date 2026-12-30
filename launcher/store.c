@@ -494,7 +494,7 @@ static int by_part(const void *a, const void *b) { return strcasecmp(a, b); }
 static void drop_parts(void)
 {
     int kept = 0;
-    qsort(parts, nparts, sizeof *parts, by_part);
+    if (nparts) qsort(parts, nparts, sizeof *parts, by_part);
     for (int i = 0; i < ngames; i++)
         if (!nparts || !bsearch(games[i].id, parts, nparts, sizeof *parts, by_part)) games[kept++] = games[i];
     ngames = kept;
@@ -590,6 +590,27 @@ void save_path(const Game *g, const char *ext, char out[512])
     snprintf(flat, sizeof flat, "%s", g->id);
     for (char *p = flat; *p; p++) if (*p == '/') *p = '~';
     snprintf(out, 512, "%s/Saves/%s.%s", root, flat, ext);
+}
+
+bool progress_kept(const Game *g)
+{
+    char p[512];
+    save_path(g, "state", p);
+    return has_content(p);
+}
+
+void progress_forget(Game *g)
+{
+    /* The half-written ones first, or repair() could bring the moment back. The disc and the picture belong to it. */
+    static const char *ext[] = { "state.new", "state.old", "state", "loading", "disc", "pic",
+                                 "srm.new", "srm.old", "srm" };
+    char p[512];
+    file_wait();
+    int n = game_built_in(g) ? 9 : 6;      /* 2048 keeps its board in the .srm */
+    for (int i = 0; i < n; i++) { save_path(g, ext[i], p); unlink(p); }
+    sync();
+    g->looked = false;                     /* so the shelf takes a new picture */
+    printf("%s: starts over next time\n", g->id);
 }
 
 void saves_folder(const Game *g, char out[512])
