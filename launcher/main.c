@@ -112,7 +112,8 @@ static int scroll_for(int at)
     return scroll < 0 ? 0 : scroll;
 }
 
-/* The name on top, and then nothing but the games. Only a nearly empty battery earns a place next to them. */
+/* The name and the battery on top, and then nothing but the games. Both scroll away with the first row,
+ * but a nearly empty battery stays in view. */
 static void draw_shelf(int at, int scroll, float peek)
 {
     bool charging;
@@ -128,7 +129,8 @@ static void draw_shelf(int at, int scroll, float peek)
         ui_text(W / 2, 300, "No games yet", 40, C_INK, 0, 0);
         ui_text(W / 2, 352, "A grown-up can add some", 25, C_SOFT, 0, 0);
     }
-    if (batt >= 0 && batt <= 15 && !charging) screen_battery(W - 70, 16, batt, charging);
+    bool low = batt <= BATTERY_LOW && !charging;
+    if (low || scroll < TOP) screen_battery(W - 70, 16 - (low ? 0 : scroll), batt, charging);
 }
 
 static int photo_of = -1;                  /* place in games[] */

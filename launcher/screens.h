@@ -16,6 +16,7 @@
 #define C_GREEN 0x2fae74
 
 void screen_volume(int percent);                 /* small bar at the top */
+#define BATTERY_LOW 15                     /* percent; red from here on */
 void screen_battery(int x, int y, int percent, bool charging);
 /* "A Choose". Returns where the next one goes. */
 int  screen_button(int x, int y, const char *letter, const char *what);
