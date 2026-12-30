@@ -5,7 +5,8 @@
  *   hold A N        hold for N frames
  *   shot FILE       save what is on screen as a PPM
  *   background      let frames pass until the launcher's other processes are done
- *   battery N       set the charge
+ *   battery N       set the charge (-1: unknown)
+ *   charging N      1: plugged in, 0: not
  *   end             stop here (exit status 0)
  */
 #define _GNU_SOURCE
@@ -24,7 +25,7 @@ static struct {
     long long us, start;
     int pos, left, battery;
     unsigned hold;
-    bool clock_ok, screen, done;
+    bool clock_ok, screen, done, charging;
     Px shown[W * H];
 } *t;
 static char *script;
@@ -54,7 +55,7 @@ void plat_brightness(int p) { (void)p; }
 bool plat_audio_open(void) { return true; }
 bool plat_audio_write(const int16_t *lr, size_t n) { (void)lr; (void)n; return true; }
 void plat_audio_close(void) {}
-int plat_battery(bool *c) { *c = false; return t->battery; }
+int plat_battery(bool *c) { *c = t->charging; return t->battery; }
 
 void plat_now(Now *n)
 {
@@ -127,6 +128,7 @@ unsigned plat_poll(void)
         }
         else if (!strcmp(cmd, "shot")) shot(arg);
         else if (!strcmp(cmd, "battery")) t->battery = atoi(arg);
+        else if (!strcmp(cmd, "charging")) t->charging = atoi(arg);
         else if (!strcmp(cmd, "hold") || !strcmp(cmd, "press")) {
             t->hold = parse_keys(arg);
             t->left = cmd[0] == 'h' ? n : 4;

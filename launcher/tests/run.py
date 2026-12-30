@@ -450,6 +450,26 @@ def nap_and_power():
     assert "builtin~2048.state" in c.saves()
     return c
 
+def battery_on_shelf():
+    c = Card("indicator")
+    look = "wait 320\nshot "                         # the launcher looks every five seconds
+    c.run(f"battery 80\n{look}full.ppm\nbattery 30\n{look}some.ppm\nbattery 10\n{look}low.ppm\ncharging 1\n{look}plugged.ppm\n"
+          f"battery -1\n{look}unknown.ppm\ncharging 0\nbattery 80\n" + "press DOWN\n" * 3 + f"{look}down.ppm\nbattery 10\n{look}down_low.ppm")
+    left, right, bolt = (578, 28), (598, 28), (591, 26)
+    def is_(shot, at, what):
+        r, g, b = c.pixel(shot, *at)
+        assert {"green": g > r + 30, "red": r > g + 60, "white": min(r, g, b) > 245, "dark": max(r, g, b) < 110}[what], (shot, at, (r, g, b))
+    is_("full.ppm", left, "green"); is_("full.ppm", right, "green")
+    is_("some.ppm", left, "green"); is_("some.ppm", right, "white")
+    is_("low.ppm", left, "red"); is_("low.ppm", right, "white")
+    is_("plugged.ppm", left, "green"); is_("plugged.ppm", bolt, "dark")
+    outline = (590, 17)                             # the dark edge of the battery
+    assert min(c.pixel("unknown.ppm", *outline)) > 150, "a battery is shown though its charge is unknown"
+    assert max(c.pixel("full.ppm", *outline)) < 110
+    assert max(c.pixel("down.ppm", *outline)) >= 110, "the battery covers the games"
+    is_("down_low.ppm", outline, "dark"); is_("down_low.ppm", left, "red")
+    return c
+
 def empty_battery():
     c = Card("battery")
     r = c.run("wait 5\npress A\nwait 100\nbattery 2\nwait 600\nshot never.ppm")
@@ -463,7 +483,7 @@ CORE = {"gb": "gambatte", "gbc": "gambatte", "zip": "gambatte", "nes": "fceumm",
 
 def main():
     tests = [first_run, hello, kept_covers, saves_and_resume, pulled_battery, daily_limit, bedtime, wrong_pin, parent_settings, pictures, console_marks, photos, photo_of_title, long_names, broken_games, which_console, missing_bios, own_saves,
-             crash_on_resume, interrupted_save, nap_and_power, empty_battery]
+             crash_on_resume, interrupted_save, nap_and_power, battery_on_shelf, empty_battery]
     skipped = []
     for n, col in GAMES.items():
         core = CORE.get(n.rsplit(".", 1)[1], "genesis_plus_gx")

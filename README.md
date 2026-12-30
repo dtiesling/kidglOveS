@@ -34,6 +34,7 @@ original card back brings the original system back.
 ## What it does
 
 - **Shows what's what.** Every cover has a small mark for its console, such as NES or GBA.
+- **Shows the battery.** It is on top of the shelf: red when nearly empty, with a flash while charging.
 - **Saves by itself.** Every game goes on exactly where it was left.
 - **Keeps to your limits.** Set minutes per day, bedtime, wake-up time and the loudest volume.
 - **Stays offline.** There is no networking in the system at all: no Wi-Fi, no store, no ads.

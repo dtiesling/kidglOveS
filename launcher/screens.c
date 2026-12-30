@@ -26,13 +26,17 @@ void screen_volume(int percent)
 void screen_battery(int x, int y, int percent, bool charging)
 {
     if (percent < 0) return;
-    Px c = percent <= 15 && !charging ? C_RED : C_GREEN;
+    Px c = percent <= BATTERY_LOW && !charging ? C_RED : C_GREEN;
     card(x - 9, y - 8, 66, 40, 20);
     ui_box(x, y, 44, 24, 7, C_INK, 255);
     ui_box(x + 44, y + 7, 4, 10, 2, C_INK, 255);
     ui_box(x + 3, y + 3, 38, 18, 5, C_WHITE, 255);
     int w = 32 * percent / 100;
     ui_box(x + 6, y + 6, w < 4 ? 4 : w, 12, 3, c, 255);
+    if (!charging) return;
+    static const signed char bolt[16][2] = {               /* from, to: a flash of lightning, row by row */
+        {3,6}, {2,6}, {2,5}, {1,5}, {1,4}, {0,4}, {0,9}, {0,9}, {1,9}, {4,8}, {4,7}, {4,7}, {3,6}, {3,5}, {3,4}, {2,3} };
+    for (int i = 0; i < 16; i++) ui_box(x + 17 + bolt[i][0], y + 4 + i, bolt[i][1] - bolt[i][0] + 1, 1, 0, C_INK, 255);
 }
 
 int screen_button(int x, int y, const char *letter, const char *what)
