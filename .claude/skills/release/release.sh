@@ -1,7 +1,7 @@
 #!/bin/bash
 # Releases kidglOveS. See SKILL.md.
-#   release.sh tag     vX.Y.Z notes.md      commit the notes to main and tag that commit, on GitHub
-# The tag starts .github/workflows/release.yml, which runs the other two:
+#   release.sh tag     vX.Y.Z notes.md      commit the notes to main, if they aren't there, and tag main on GitHub
+# .github/workflows/tag.yml runs it. The tag gets .github/workflows/release.yml going, which runs the other two:
 #   release.sh build   vX.Y.Z               build the image from the tag and test it in QEMU
 #   release.sh publish vX.Y.Z               create the GitHub release with the image
 set -euo pipefail

@@ -1,5 +1,6 @@
-# Builds, tests and publishes a version when its tag is pushed; see .claude/skills/release/SKILL.md.
-# Started by hand (Actions > Release > Run workflow), it builds and tests but publishes nothing.
+# Builds, tests and publishes a version from its tag; see .claude/skills/release/SKILL.md.
+# Starts when a tag is pushed, or from tag.yml. Started by hand on main (Actions > Release > Run workflow),
+# it builds and tests but publishes nothing.
 name: Release
 
 on:
@@ -12,7 +13,7 @@ permissions: {}
 concurrency: release-${{ github.ref }}
 
 env:
-  TAG: ${{ github.event_name == 'push' && github.ref_name || 'v0.0.0-trial' }}
+  TAG: ${{ github.ref_type == 'tag' && github.ref_name || 'v0.0.0-trial' }}
 
 jobs:
   # Runs a lot of other people's code, so it can't write to the repository.
@@ -27,14 +28,14 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Check the tag and its notes
-        if: github.event_name == 'push'
+        if: github.ref_type == 'tag'
         run: |
           # checkout can leave a plain tag behind, without the message that 'git describe' looks for
           git fetch --force origin "refs/tags/$TAG:refs/tags/$TAG"
           git merge-base --is-ancestor "$TAG^{commit}" origin/main || { echo "::error::$TAG is not on main"; exit 1; }
           test -s "docs/releases/$TAG.md" || { echo "::error::docs/releases/$TAG.md is missing or empty"; exit 1; }
       - name: Make a tag for the trial, only on this runner
-        if: github.event_name != 'push'
+        if: github.ref_type != 'tag'
         run: git -c user.name=trial -c user.email=trial@localhost tag -a "$TAG" -m trial
       - name: Install the build tools and QEMU
         run: |
@@ -65,7 +66,7 @@ jobs:
 
   publish:
     needs: build
-    if: github.event_name == 'push'
+    if: github.ref_type == 'tag'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
