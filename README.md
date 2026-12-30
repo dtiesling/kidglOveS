@@ -1,89 +1,107 @@
+<div align="center">
+
+<img src="docs/images/hello.png" width="480" alt="The kidglOveS start screen: a waving red mitten above the name">
+
 # kidglOveS
 
-A small operating system that turns an Anbernic RG35XX Pro into a kid's game shelf.
+**Turn an Anbernic RG35XX Pro into a kid's first game console.**
 
-A red mitten waves while the card is made ready, and there are the games: a page of big
-pictures and not much else. Pick one, press A, play. Press MENU to go back to the games.
+[Download](../../releases) · [Install](#install) · [Add games](#add-games) · [Help](#good-to-know)
 
-> **Status: not yet tried on a real RG35XX Pro.** The interface, the emulators and the whole
-> system image are tested in emulation. The bootloader, screen, buttons, sound, battery and
-> clock can only be checked on the device: see [docs/first-test.md](docs/first-test.md).
+</div>
+
+Retro handhelds are a great size for small hands, but their menus are made for grown-ups.
+kidglOveS replaces all of that with one shelf of big pictures. Pick a game, press A, play.
+Press MENU to come back. Kids can't get lost, change a setting or lose their place, and
+grown-ups decide how long and how late.
+
+It runs from its own microSD card. Nothing is installed on the handheld itself, so putting the
+original card back brings the original system back.
+
+> [!WARNING]
+> **This is an early version.** It has shown its games and played sound on a real RG35XX Pro when
+> started over USB, but starting from a card has not been confirmed there yet. If you try it, the
+> [first test guide](docs/first-test.md) says what to check and what to do if the screen stays dark.
+
+## What it looks like
+
+| | |
+|:---:|:---:|
+| <img src="docs/images/shelf.png" width="400" alt="The shelf: large game tiles in rows of three, with a mitten peeking over the chosen one"><br>**The shelf.** All games in one place, last played first. | <img src="docs/images/game.png" width="400" alt="The game 2048 being played"><br>**Playing.** 2048 is included. MENU saves and goes back. |
+| <img src="docs/images/bedtime.png" width="400" alt="A sleeping mitten under a moon with the words Time for bed!"><br>**Bedtime.** Games are saved before time is up. | <img src="docs/images/grown-ups.png" width="400" alt="The grown-ups' menu with play time, bedtime, volume and other settings"><br>**For grown-ups.** Hidden behind two buttons and a PIN. |
+
+<sub>Pictures come from the real interface, running on a computer. Apart from 2048, the games on the shelf are made-up examples.</sub>
 
 ## What it does
 
-**For kids**
-- One shelf for all consoles, with the last games played in front. No menus and no settings,
-  just a small mark on each cover for the console it is for.
-- Every game saves itself and goes on exactly where it was left. There are no saves to manage.
-- MENU saves and goes straight back to the games.
-- A gentle countdown before time is up. Games are saved first.
-- A game without a picture gets one by itself: while nobody is playing, it runs unseen for ten
-  seconds and its title screen, or whatever else stood still last, goes on the shelf.
+- **Shows what's what.** Every cover has a small mark for its console, such as NES or GBA.
+- **Saves by itself.** Every game goes on exactly where it was left.
+- **Keeps to your limits.** Set minutes per day, bedtime, wake-up time and the loudest volume.
+- **Stays offline.** There is no networking in the system at all: no Wi-Fi, no store, no ads.
+- **Takes rough handling.** The system itself is never written to, so switching off at a bad moment
+  can't break it. If a game crashes, the shelf comes back.
 
-**For grown-ups** (hold START + SELECT for a second; nothing on screen gives this away)
-- Minutes per day, bedtime and wake-up time, and "15 more minutes".
-- Loudest volume, brightness, and which games are on the shelf, listed with their console.
-- Offline by construction: the kernel has no networking in it at all.
+## The device
 
-**Built to be mistreated**
-- The system runs from memory and is never written to, so switching off at a bad moment can't break it.
-- Each game runs in its own process. If one crashes or hangs, the shelf comes back.
-- Saves are replaced whole or not at all.
+kidglOveS is made for the **[Anbernic RG35XX Pro](https://anbernic.com/products/rg35xxpro)**, a
+pocket-sized handheld with a 3.5-inch, 640×480 screen, a D-pad and two sticks. Other models,
+including the rest of the RG35XX family, are not supported.
 
-| Console | Files | Emulator |
-|---|---|---|
-| Game Boy, Game Boy Color | `.gb` `.gbc` | Gambatte |
-| Game Boy Advance | `.gba` | mGBA |
-| NES | `.nes` | FCEUmm |
-| Super Nintendo | `.sfc` `.smc` | Snes9x |
-| Mega Drive, Master System, Game Gear | `.md` `.gen` `.smd` `.sms` `.gg` | Genesis Plus GX |
+## Install
 
-Any of these can be zipped. No games are included except 2048.
+You need an RG35XX Pro, a spare microSD card (4 GB or more) and a computer with a card reader.
+**The spare card will be erased.**
 
-## Using it
+1. **Download** `kidgloves-rg35xxpro.img.gz` from [Releases](../../releases). If nothing is listed
+   there yet, you can [build it yourself](docs/building.md).
+2. **Write it to the spare card** with [balenaEtcher](https://etcher.balena.io). There is no need to
+   unpack it. Check that you picked the right card. If your computer then offers to format or
+   initialize the card, say no and eject it.
+3. **Start it.** With the handheld off, take out the original card and keep it safe. Put the new one
+   in the **TF1** slot and hold the power button until a light comes on. The first start prepares the
+   card, so give it a minute.
+4. **Make a PIN before handing it over.** Hold **START + SELECT** for a second, choose four numbers
+   and set the clock. Whoever gets there first picks the PIN. Limits are in the same menu.
 
-These steps are for a Mac.
+[docs/first-test.md](docs/first-test.md) has more detailed steps for Mac, and help if it won't start.
 
-1. Write `kidgloves-rg35xxpro.img.gz` to a spare microSD card with
-   [balenaEtcher](https://etcher.balena.io). [docs/first-test.md](docs/first-test.md) has the
-   details. Leave the card that came with the device alone.
-2. Put it in the TF1 slot and switch on. The first start prepares the rest of the card,
-   then shows the games.
-3. Hold START + SELECT, make a PIN and set the clock. Do this before handing it over: whoever
-   gets there first picks the PIN. Then choose "Turn off". Put the card in your Mac and drag your games into
-   the `Games` folder of the drive called KIDGLOVES in Finder. `READ ME.txt` there explains
-   pictures, saves and the PIN. Ignore the other drive, KGBOOT: that is the system.
-4. Eject both drives in Finder before taking the card out.
+## Add games
 
-To go back to the original system, put the original card back in.
+1. Hold START + SELECT and choose **Turn off**, then put the card in your computer.
+2. Copy games you own into the `Games` folder of the drive called **KIDGLOVES**. Leave the other
+   drive, KGBOOT, alone: that is the system.
+3. For a cover, add a `.png` or `.jpg` with the same name as the game, such as `Space Cat.png` for
+   `Space Cat.gb`. Without one, the handheld takes a picture from the first ten seconds of the game
+   while the shelf is on screen. Once played, the shelf shows where the game was left off.
+4. Eject both drives before taking the card out.
 
-Good to know:
-- The power button turns the screen off. After three minutes it saves and powers down.
-- Limits stop a child with the handheld, not one with a computer: settings and PIN are
-  plain text on the card, so that a grown-up can't get locked out.
-- To start a game from the very beginning, use the game's own menu, or delete its `.state` file
-  from the `Saves` folder. Some games also have a button combination for it.
-- If the power is cut mid-game, at most about half a minute of play is lost.
-- The clock has no time zone. Change it by hand for daylight saving.
-- There is no HDMI output and no second-card support yet.
-
-## Building
-
-On Linux, with the [usual Buildroot tools](https://buildroot.org/downloads/manual/manual.html#requirement):
-
-    make            # about an hour the first time; image in build/output/images
-    make launcher   # after changing only launcher/
-    make check      # plays through the launcher on this computer (set KG_CORES)
-    make qemu       # boots the finished image in QEMU and uses it
-
-`KG_CORES` is a folder of libretro cores built for your own computer.
-
-| Where | What |
+| Console | Files |
 |---|---|
-| `launcher/` | The shelf, the grown-ups' menu and the game player: one C program, no GPU, no toolkit |
-| `os/board/rg35xxpro/` | Kernel and bootloader configuration, patches, start-up scripts, image layout |
-| `os/package/` | Buildroot packages for the emulators, button driver and launcher |
-| `tests/qemu.py` | End-to-end test of the image |
+| Game Boy, Game Boy Color | `.gb` `.gbc` |
+| Game Boy Advance | `.gba` |
+| NES | `.nes` |
+| Super Nintendo | `.sfc` `.smc` |
+| Mega Drive (Genesis) | `.md` `.gen` `.smd` |
+| Master System, Game Gear | `.sms` `.gg` |
+
+One game per `.zip` works too. No games are included except 2048.
+
+## Good to know
+
+- **Power button:** turns the screen off. After three minutes the handheld saves and powers down.
+- **Forgot the PIN?** It is in `settings.ini` on the KIDGLOVES drive. Limits stop a child with the
+  handheld, not one with a computer.
+- **Backing up:** copy the `Saves` folder.
+- **Starting a game from the beginning:** use the game's own menu, or delete its `.state` file from `Saves`.
+- **If the power is cut mid-game,** at most about half a minute of play is lost.
+- **Daylight saving:** change the clock by hand.
+- **Not supported yet:** HDMI output and a second card.
+- **Something wrong?** [Open an issue](../../issues) and describe what you saw. The files in the
+  `Logs` folder help; they hold hardware details and the names of your games.
+
+## Building and changing it
+
+See [docs/building.md](docs/building.md).
 
 ## Thanks and licences
 
@@ -91,6 +109,8 @@ The hardware support is the work of the [ROCKNIX](https://github.com/ROCKNIX/dis
 project and the linux-sunxi community. The kernel and U-Boot patches, device tree and panel
 files in `os/board/rg35xxpro` come from ROCKNIX (commit `36fdfa07eb63`, GPL-2.0; authors are
 named in each patch). The patches were only refreshed so they apply exactly.
+
+The emulators are Gambatte, mGBA, FCEUmm, Snes9x and Genesis Plus GX, as libretro cores.
 
 Font: Fredoka (SIL OFL 1.1). Libraries in `launcher/vendor`: stb (public domain), libretro.h (MIT).
 
