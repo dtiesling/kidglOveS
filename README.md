@@ -19,9 +19,8 @@ It runs from its own microSD card. Nothing is installed on the handheld itself, 
 original card back brings the original system back.
 
 > [!WARNING]
-> **This is an early version.** It has shown its games and played sound on a real RG35XX Pro when
-> started over USB, but starting from a card has not been confirmed there yet. If you try it, the
-> [first test guide](docs/first-test.md) says what to check and what to do if the screen stays dark.
+> **kidglOveS is an ongoing project in beta.** It has been successfully tested on an RG35XX Pro, but
+> expect rough edges. If something doesn't work, the [first test guide](docs/first-test.md) can help.
 
 ## What it looks like
 
