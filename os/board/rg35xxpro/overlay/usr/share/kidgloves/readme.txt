@@ -60,7 +60,8 @@ SETTINGS With the games on screen, hold START + SELECT for one second.
 
 SAVES    happen by themselves. MENU goes back to the games.
          Copy the "Saves" folder to back everything up. To start a game
-         from the beginning, delete its .state file there.
+         from the beginning, choose "Start a game over" in the
+         grown-ups' menu.
 
 EJECT    Always eject KIDGLOVES and KGBOOT in Finder before taking the
          card out. KGBOOT is the system: leave it as it is.
