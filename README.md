@@ -75,6 +75,9 @@ On Linux, with the [usual Buildroot tools](https://buildroot.org/downloads/manua
 
 `KG_CORES` is a folder of libretro cores built for your own computer.
 
+To publish a version, use `/release` in Claude Code. It tags `main`, builds the image and puts it on
+GitHub; the steps are in [.claude/skills/release](.claude/skills/release/SKILL.md).
+
 | Where | What |
 |---|---|
 | `launcher/` | The shelf, the grown-ups' menu and the game player: one C program, no GPU, no toolkit |
