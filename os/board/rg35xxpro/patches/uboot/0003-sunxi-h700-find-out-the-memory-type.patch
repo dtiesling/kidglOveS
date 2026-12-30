@@ -306,7 +306,7 @@ diff -urN a/arch/arm/mach-sunxi/dram_sun50i_h616.c b/arch/arm/mach-sunxi/dram_su
  	.dx_odt = CONFIG_DRAM_SUNXI_DX_ODT,
  	.dx_dri = CONFIG_DRAM_SUNXI_DX_DRI,
  	.ca_dri = CONFIG_DRAM_SUNXI_CA_DRI,
-@@ -1340,23 +1351,91 @@
+@@ -1340,23 +1351,98 @@
  	.tpr12 = CONFIG_DRAM_SUNXI_TPR12,
  };
  
@@ -388,6 +388,13 @@ diff -urN a/arch/arm/mach-sunxi/dram_sun50i_h616.c b/arch/arm/mach-sunxi/dram_su
 +	int tries;
  
 -	size = mctl_calc_size(&config);
++	/*
++	 * Without this bit of the always-on domain the memory never answers. The original
++	 * system sets it and it outlasts restarts, so a missing one may show only later.
++	 * Not documented; found by comparing registers on an RG35XX Pro with LPDDR3.
++	 */
++	setbits_le32(SUNXI_RTC_BASE + 0x1f4, BIT(0));
++
 +	setbits_le32(prcm + CCU_PRCM_RES_CAL_CTRL, BIT(8));
 +	clrbits_le32(prcm + CCU_PRCM_OHMS240, 0x3f);
  
