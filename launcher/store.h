@@ -6,7 +6,7 @@
 #include "policy.h"
 #include "ui.h"
 
-typedef struct { const char *ext, *core, *label; Px color; float aspect; } System;
+typedef struct { const char *ext, *core, *label; float aspect; } System;
 
 typedef struct {
     char id[256];            /* path below Games/, or "builtin/2048" */

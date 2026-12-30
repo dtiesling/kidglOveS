@@ -31,6 +31,8 @@ static inline void put(int x, int y, Px c, int a)
         fb[y * W + x] = mix(fb[y * W + x], c, a > 255 ? 255 : a);
 }
 
+void ui_put(int x, int y, Px c, int a) { put(x, y, c, a); }
+
 bool ui_init(const char *path)
 {
     FILE *f = fopen(path, "rb");
@@ -67,13 +69,19 @@ static int cover(int px, int py, int w, int h, int r)
     return d <= 0 ? 0 : d >= 1 ? 255 : (int)(d * 255);
 }
 
+static struct { int x, y, w, h, r; } clip;
+void ui_clip(int x, int y, int w, int h, int r) { clip.x = x; clip.y = y; clip.w = w; clip.h = h; clip.r = r; }
+
 void ui_box(int x, int y, int w, int h, int r, Px c, int alpha)
 {
     if (r * 2 > w) r = w / 2;
     if (r * 2 > h) r = h / 2;
     for (int j = 0; j < h; j++)
-        for (int i = 0; i < w; i++)
-            put(x + i, y + j, c, cover(i, j, w, h, r) * alpha / 255);
+        for (int i = 0; i < w; i++) {
+            int a = cover(i, j, w, h, r) * alpha / 255, u = x + i - clip.x, v = y + j - clip.y;
+            if (clip.w) a = u < 0 || v < 0 || u >= clip.w || v >= clip.h ? 0 : a * cover(u, v, clip.w, clip.h, clip.r) / 255;
+            put(x + i, y + j, c, a);
+        }
 }
 
 void ui_circle(int cx, int cy, int r, Px c, int alpha)
@@ -81,16 +89,17 @@ void ui_circle(int cx, int cy, int r, Px c, int alpha)
     ui_box(cx - r, cy - r, r * 2, r * 2, r, c, alpha);
 }
 
-void ui_face(int cx, int cy, int r, Px c, Px ink, int mood)
+void ui_shadow(int x, int y, int w, int h, int r, int soft, Px c, int alpha)
 {
-    ui_circle(cx, cy, r, c, 255);
-    ui_circle(cx - r / 3, cy - r / 6, r / 9, ink, 255);
-    ui_circle(cx + r / 3, cy - r / 6, r / 9, ink, 255);
-    for (int i = -20; i <= 20; i++) {
-        float a = i * 0.055f;
-        int y = cy + (mood > 0 ? 0 : r * 4 / 5) + (int)(mood * cosf(a) * r * 0.5f);
-        ui_circle(cx + (int)(sinf(a) * r * 0.5f), y, r / 16 + 1, ink, 255);
-    }
+    for (int j = -soft; j < h + soft; j++)
+        for (int i = -soft; i < w + soft; i++) {
+            if (i >= r && i < w - r && j >= r && j < h - r) { i = w - r - 1; continue; }     /* always covered */
+            float dx = i < r ? r - i : i >= w - r ? i - (w - r - 1) : 0, dy = j < r ? r - j : j >= h - r ? j - (h - r - 1) : 0;
+            float d = (sqrtf(dx * dx + dy * dy) - r) / soft;                /* -1..1 across the soft edge */
+            if (d >= 1) continue;
+            d = d <= -1 ? 1 : (1 - d) / 2;
+            put(x + i, y + j, c, (int)(alpha * d * d * (3 - 2 * d)));
+        }
 }
 
 /* ---- text ---- */
@@ -110,6 +119,16 @@ static const Glyph *glyph(int cp, int size)
     g->adv = adv * s;
     g->bits = stbtt_GetCodepointBitmap(&font, s, s, cp, &g->w, &g->h, &g->xo, &g->yo);
     return g;
+}
+
+float ui_letter(int cp, int size, int *top, int *h)
+{
+    const Glyph *g = glyph(cp, size);
+    int asc;
+    stbtt_GetFontVMetrics(&font, &asc, NULL, NULL);
+    *top = (int)(asc * stbtt_ScaleForPixelHeight(&font, size)) + g->yo;
+    *h = g->h;
+    return g->adv;
 }
 
 static int next_cp(const char **s)
@@ -153,7 +172,7 @@ void ui_text(int x, int y, const char *s, int size, Px c, int align, int max_w)
         const Glyph *g = glyph(next_cp(&s), size);
         for (int j = 0; j < g->h; j++)
             for (int i = 0; i < g->w; i++)
-                put((int)pen + g->xo + i, base + g->yo + j, c, g->bits[j * g->w + i]);
+                put((int)(pen + 0.5f) + g->xo + i, base + g->yo + j, c, g->bits[j * g->w + i]);
         pen += g->adv;
     }
 }
@@ -210,6 +229,7 @@ void ui_image(const Image *im, int x, int y, int w, int h, int r)
         int y0 = oy + j * ch / h, y1 = oy + (j + 1) * ch / h;
         if (y1 <= y0) y1 = y0 + 1;
         for (int i = 0; i < w; i++) {
+            if (cw == w && ch == h) { put(x + i, y + j, im->px[y0 * im->w + ox + i], cover(i, j, w, h, r)); continue; }
             int x0 = ox + i * cw / w, x1 = ox + (i + 1) * cw / w;
             if (x1 <= x0) x1 = x0 + 1;
             unsigned R = 0, G = 0, B = 0, n = (x1 - x0) * (y1 - y0);

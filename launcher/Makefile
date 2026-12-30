@@ -2,7 +2,7 @@ CC ?= cc
 PKG_CONFIG ?= pkg-config
 CFLAGS ?= -O2 -g
 WARN = -std=gnu11 -Wall -Wextra -Wno-unused-parameter -Wno-format-truncation -Wno-unused-function -Wno-unused-result
-SRC = main.c ui.c store.c game.c screens.c policy.c
+SRC = main.c ui.c store.c game.c screens.c policy.c brand.c
 HDR = $(wildcard *.h)
 
 kidgloves: $(SRC) plat_linux.c $(HDR)

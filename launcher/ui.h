@@ -13,9 +13,14 @@ bool ui_init(const char *font_path);
 void ui_clear(Px top, Px bottom);
 void ui_dim(int amount);                   /* 0..255 towards black */
 void ui_box(int x, int y, int w, int h, int r, Px c, int alpha);
+/* Keep boxes and circles inside this one. Width 0: no longer. */
+void ui_clip(int x, int y, int w, int h, int r);
 void ui_circle(int cx, int cy, int r, Px c, int alpha);
-/* A face: mood 1 smiles, -1 frowns. */
-void ui_face(int cx, int cy, int r, Px c, Px ink, int mood);
+/* A blurred edge, soft pixels to either side. The middle is left out: draw the thing itself on top. */
+void ui_shadow(int x, int y, int w, int h, int r, int soft, Px c, int alpha);
+void ui_put(int x, int y, Px c, int alpha);
+/* How far below the top of the text a letter starts, and how tall it is. Returns the way to the next one. */
+float ui_letter(int cp, int size, int *top, int *h);
 int  ui_text_width(const char *s, int size);
 /* align: -1 left, 0 centre, 1 right. Shortened with "..." past max_w (0 = no limit). */
 void ui_text(int x, int y, const char *s, int size, Px c, int align, int max_w);

@@ -24,19 +24,19 @@ static char root[200];
 
 /* aspect: shape of the picture on the original screen, 0 = square pixels */
 static const System systems[] = {
-    { "gb",  "gambatte", "Game Boy", 0x6a994e, 0 },
-    { "gbc", "gambatte", "Game Boy Color", 0x8e5bd0, 0 },
-    { "gba", "mgba", "Game Boy Advance", 0x4a6fd6, 0 },
-    { "nes", "fceumm", "NES", 0xd1495b, 4.f / 3 },
-    { "sfc", "snes9x", "Super Nintendo", 0x7a6bb5, 4.f / 3 },
-    { "smc", "snes9x", "Super Nintendo", 0x7a6bb5, 4.f / 3 },
-    { "md",  "genesis_plus_gx", "Mega Drive", 0x2a7f9e, 4.f / 3 },
-    { "gen", "genesis_plus_gx", "Mega Drive", 0x2a7f9e, 4.f / 3 },
-    { "smd", "genesis_plus_gx", "Mega Drive", 0x2a7f9e, 4.f / 3 },
-    { "sms", "genesis_plus_gx", "Master System", 0xc8553d, 4.f / 3 },
-    { "gg",  "genesis_plus_gx", "Game Gear", 0x3d8b7d, 0 },
+    { "gb",  "gambatte", "Game Boy", 0 },
+    { "gbc", "gambatte", "Game Boy Color", 0 },
+    { "gba", "mgba", "Game Boy Advance", 0 },
+    { "nes", "fceumm", "NES", 4.f / 3 },
+    { "sfc", "snes9x", "Super Nintendo", 4.f / 3 },
+    { "smc", "snes9x", "Super Nintendo", 4.f / 3 },
+    { "md",  "genesis_plus_gx", "Mega Drive", 4.f / 3 },
+    { "gen", "genesis_plus_gx", "Mega Drive", 4.f / 3 },
+    { "smd", "genesis_plus_gx", "Mega Drive", 4.f / 3 },
+    { "sms", "genesis_plus_gx", "Master System", 4.f / 3 },
+    { "gg",  "genesis_plus_gx", "Game Gear", 0 },
 };
-static const System builtin = { "", "2048", "Built in", 0xe39b2d, 0 };
+static const System builtin = { "", "2048", "Built in", 0 };
 #define NSYS (sizeof systems / sizeof *systems)
 
 static const System *system_for(const char *file)

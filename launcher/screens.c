@@ -1,69 +1,90 @@
 #include "screens.h"
 #include "plat.h"
 #include "store.h"
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 
 #define NAP_OFF_AFTER 180000               /* ms of screen-off before powering down */
-#define DARK 0x2b2d6e
 
 /* ---- bits and pieces ---- */
+static void card(int x, int y, int w, int h, int r)
+{
+    ui_shadow(x, y + 4, w, h, r, 12, C_INK, 60);
+    ui_box(x, y, w, h, r, C_WHITE, 255);
+}
+
 void screen_volume(int percent)
 {
-    ui_box(190, 14, 260, 40, 20, C_CARD, 235);
-    ui_box(212, 28, 216, 12, 6, 0x23255c, 255);
-    if (percent) ui_box(212, 28, 12 + 204 * percent / 100, 12, 6, C_SUN, 255);
+    card(180, 12, 280, 44, 22);
+    ui_box(200, 29, 7, 10, 2, C_INK, 255);                  /* a loudspeaker */
+    for (int i = 0; i < 9; i++) ui_box(206 + i, 29 - i * 7 / 8, 1, 10 + i * 7 / 8 * 2, 0, C_INK, 255);
+    ui_box(228, 28, 212, 12, 6, C_LINE, 255);
+    if (percent) ui_box(228, 28, 12 + 200 * percent / 100, 12, 6, C_MITTEN, 255);
 }
 
 void screen_battery(int x, int y, int percent, bool charging)
 {
     if (percent < 0) return;
-    Px c = charging ? C_SUN : percent <= 15 ? C_RED : C_GREEN;
+    Px c = percent <= 15 && !charging ? C_RED : C_GREEN;
+    card(x - 9, y - 8, 66, 40, 20);
     ui_box(x, y, 44, 24, 7, C_INK, 255);
     ui_box(x + 44, y + 7, 4, 10, 2, C_INK, 255);
-    ui_box(x + 3, y + 3, 38, 18, 5, DARK, 255);
+    ui_box(x + 3, y + 3, 38, 18, 5, C_WHITE, 255);
     int w = 32 * percent / 100;
     ui_box(x + 6, y + 6, w < 4 ? 4 : w, 12, 3, c, 255);
 }
 
-int screen_button_width(const char *letter, const char *what)
+int screen_button(int x, int y, const char *letter, const char *what)
 {
-    int b = ui_text_width(letter, 20) + 16;
-    return (b < 28 ? 28 : b) + 8 + ui_text_width(what, 22);
+    int w = ui_text_width(letter, 19) + 16;
+    if (w < 26) w = 26;
+    ui_box(x, y, w, 26, 13, C_INK, 255);
+    ui_text(x + w / 2, y + 3, letter, 19, C_WHITE, 0, 0);
+    ui_text(x + w + 8, y + 1, what, 21, C_SOFT, -1, 0);
+    return x + w + 8 + ui_text_width(what, 21) + 26;
 }
 
-void screen_button(int x, int y, const char *letter, const char *what)
+/* The top of every grown-ups' screen */
+static void heading(const char *title, const char *note)
 {
-    int w = ui_text_width(letter, 20) + 16;
-    if (w < 28) w = 28;
-    ui_box(x, y, w, 28, 14, C_INK, 255);
-    ui_text(x + w / 2, y + 4, letter, 20, DARK, 0, 0);
-    ui_text(x + w + 8, y + 2, what, 22, C_SOFT, -1, 0);
+    brand_backdrop(false);
+    ui_text(28, 10, title, 32, C_INK, -1, 430);
+    if (note) ui_text(28, 47, note, 21, C_SOFT, -1, 584);
+    brand_name(W - 28, 13, 27, 1, false);
 }
 
-void screen_message(const char *big, const char *small, Px glow)
+void screen_message(const char *big, const char *small, Mood mood)
 {
-    ui_clear(C_BG1, C_BG2);
-    ui_face(W / 2, 170, 64, glow, DARK, glow == C_RED ? -1 : 1);
-    ui_text(W / 2, 262, big, 44, C_INK, 0, 600);
-    if (small) ui_text_wrap(W / 2, 322, small, 26, C_SOFT, 0, 600);
+    brand_backdrop(false);
+    brand_mitten(W / 2 + 5, 160, 190, mood == SAD ? -0.08f : 0.14f, mood);
+    ui_text(W / 2, 278, big, 50, C_INK, 0, 600);
+    if (small) ui_text_wrap(W / 2, 342, small, 26, C_SOFT, 0, 560);
+    brand_name(W / 2, 430, 28, 0, false);
 }
 
 void screen_time_up(StopReason why)
 {
     bool bed = why == STOP_BEDTIME;
-    ui_clear(bed ? 0x14163f : C_BG1, bed ? 0x2b2d6e : 0xa8557a);
+    brand_backdrop(bed);
     if (bed) {
-        static const short star[][3] = { {90,80,3},{170,150,2},{520,90,3},{570,190,2},{450,50,2},{60,220,2},{240,60,2},{600,60,2} };
-        for (int i = 0; i < 8; i++) ui_circle(star[i][0], star[i][1], star[i][2], C_INK, 220);
-        ui_circle(W / 2, 160, 66, C_SUN, 255);
-        ui_circle(W / 2 + 30, 142, 58, 0x1b1d4e, 255);
+        static const short star[][3] = { {90,80,3},{170,150,2},{520,190,3},{570,250,2},{390,50,2},{60,220,2},{240,60,2},{600,60,2} };
+        for (int i = 0; i < 8; i++) ui_circle(star[i][0], star[i][1], star[i][2], 0xfff1c2, 220);
+        for (int y = 40; y < 140; y++)                     /* a new moon: one circle without another */
+            for (int x = 430; x < 530; x++) {
+                float in = 44.5f - hypotf(x - 480, y - 90), out = hypotf(x - 500, y - 78) - 37.5f, a = in < out ? in : out;
+                ui_put(x, y, C_SUN, a <= 0 ? 0 : a >= 1 ? 255 : (int)(a * 255));
+            }
+        ui_text(388, 92, "z", 34, 0xb9c6ee, -1, 0);
+        ui_text(410, 60, "z", 44, 0xb9c6ee, -1, 0);
+        brand_mitten(W / 2 - 8, 170, 180, -0.12f, ASLEEP);
     } else {
-        ui_circle(W / 2, 160, 84, C_SUN, 70);
-        ui_face(W / 2, 160, 62, C_SUN, DARK, 1);
+        ui_circle(W / 2, 160, 122, C_SUN, 255);
+        brand_mitten(W / 2 + 5, 166, 186, 0.14f, HAPPY);
     }
-    ui_text(W / 2, 258, bed ? "Time for bed!" : "All done for today!", 48, C_INK, 0, 600);
-    ui_text(W / 2, 322, "Your games are saved. See you next time!", 26, C_SOFT, 0, 600);
+    ui_text(W / 2, 288, bed ? "Time for bed!" : "All done for today!", 50, bed ? C_WHITE : C_INK, 0, 600);
+    ui_text(W / 2, 352, "Your games are saved. See you next time!", 26, bed ? 0xb9c6ee : C_SOFT, 0, 600);
+    brand_name(W / 2, 430, 28, 0, bed);
 }
 
 bool volume_keys(unsigned k)
@@ -102,17 +123,20 @@ static bool pin_pad(const char *title, const char *note, char pin[8], bool can_l
     long long quit_at = plat_ms() + 60000;
     pin[0] = 0;
     for (;;) {
-        ui_clear(C_BG1, C_BG2);
-        ui_text(W / 2, 18, title, 36, C_INK, 0, 600);
-        if (note) ui_text(W / 2, 60, note, 22, C_SOFT, 0, 600);
-        for (int i = 0; i < 4; i++) ui_circle(W / 2 - 60 + i * 40, 112, 11, i < n ? C_SUN : C_CARD, 255);
-        for (int i = 0; i < 12; i++) {
-            int x = 170 + i % 3 * 104, y = 144 + i / 3 * 72;
-            if (i == 11 && !can_leave) continue;
-            ui_box(x, y, 92, 62, 18, i == at ? C_SUN : C_CARD, 255);
-            ui_text(x + 46, y + 14, key[i], 32, i == at ? DARK : C_INK, 0, 0);
+        heading(title, note);
+        for (int i = 0; i < 4; i++) {
+            ui_circle(W / 2 - 60 + i * 40, 104, 12, i < n ? C_MITTEN : C_SOFT, 255);
+            if (i >= n) ui_circle(W / 2 - 60 + i * 40, 104, 9, C_WHITE, 255);
         }
-        screen_button(24, 440, "A", "Choose");
+        for (int i = 0; i < 12; i++) {
+            int x = 160 + i % 3 * 110, y = 134 + i / 3 * 74;
+            bool word = key[i][1];
+            if (i == 11 && !can_leave) continue;
+            ui_shadow(x, y + 3, 100, 64, 20, 8, C_INK, 55);
+            ui_box(x, y, 100, 64, 20, i == at ? C_MITTEN : C_WHITE, 255);
+            ui_text(x + 50, y + (word ? 17 : 11), key[i], word ? 26 : 36, i == at ? C_WHITE : word ? C_SOFT : C_INK, 0, 0);
+        }
+        screen_button(28, 444, "A", "Choose");
         plat_present(true);
         plat_sleep(5);
         unsigned k = plat_poll();
@@ -154,7 +178,7 @@ static bool pin_ask(void)
     const char *note = NULL;
     while (settings.pin[0]) {
         if (plat_ms() < locked_until) {
-            screen_message("Too many tries", "Wait half a minute, then try again", C_SUN);
+            screen_message("Too many tries", "Wait half a minute, then try again", ASLEEP);
             plat_present(true);
             for (int i = 0; i < 180; i++) { plat_poll(); plat_sleep(16); }
             return false;
@@ -168,14 +192,28 @@ static bool pin_ask(void)
 }
 
 /* ---- lists ---- */
-static void row(int y, bool on, const char *left, const char *right)
+/* A white card with n rows, step pixels apart */
+static void panel(int y, int n, int step)
 {
-    if (on) ui_box(24, y, W - 48, 38, 14, C_SUN, 255);
-    int room = right ? 330 : 550, size = 26;
-    while (size > 19 && ui_text_width(left, size) > room) size--;
-    if (size > 19) ui_text(42, y + 5 + (26 - size) / 2, left, size, on ? DARK : C_INK, -1, 0);
-    else ui_text_wrap(42, y + 1, left, 19, on ? DARK : C_INK, -1, room);
-    if (right) ui_text(W - 42, y + 5, right, 26, on ? DARK : C_SOFT, 1, 230);
+    card(20, y - 6, W - 40, n * step + 10, 20);
+    for (int i = 1; i < n; i++) ui_box(40, y + i * step - 1, W - 80, 1, 0, C_LINE, 255);
+}
+
+/* dir: the arrows change it */
+static void row(int y, bool on, const char *left, const char *right, bool dir)
+{
+    if (on) ui_box(26, y - 1, W - 52, 36, 14, C_MITTEN, 255);
+    int room = right ? 330 : 550, size = 25, end = W - 42;
+    while (size > 18 && ui_text_width(left, size) > room) size--;
+    if (size > 18) ui_text(42, y + 4 + (25 - size) / 2, left, size, on ? C_WHITE : C_INK, -1, 0);
+    else ui_text_wrap(42, y - 1, left, 18, on ? C_WHITE : C_INK, -1, room);
+    if (!right) return;
+    if (on && dir) {
+        ui_text(end, y + 4, ">", 25, C_WHITE, 1, 0);
+        end -= 24;
+        ui_text(end - ui_text_width(right, 25) - 10, y + 4, "<", 25, C_WHITE, 1, 0);
+    }
+    ui_text(end, y + 4, right, 25, on ? C_WHITE : C_SOFT, 1, 230);
 }
 
 static void clock_text(int minutes, char out[16])
@@ -206,13 +244,11 @@ static void clock_screen(const char *note)
         snprintf(s[3], 16, "%d %s", v[3] % 12 ? v[3] % 12 : 12, v[3] < 12 ? "am" : "pm");
         snprintf(s[4], 16, "%02d", v[4]);
         static const char *name[] = { "Year", "Month", "Day", "Hour", "Minutes" };
-        ui_clear(C_BG1, C_BG2);
-        ui_text(W / 2, 18, "Date and time", 36, C_INK, 0, 0);
-        ui_text(W / 2, 62, note, 22, C_SOFT, 0, 600);
-        for (int i = 0; i < 5; i++) row(110 + i * 46, i == at, name[i], s[i]);
-        row(110 + 5 * 46, at == 5, "Save", NULL);
-        screen_button(24, 440, "<  >", "Change");
-        screen_button(170, 440, "B", "Leave it");
+        heading("Date and time", note);
+        panel(94, 6, 46);
+        for (int i = 0; i < 5; i++) row(94 + 5 + i * 46, i == at, name[i], s[i], true);
+        row(94 + 5 + 5 * 46, at == 5, "Save", NULL, false);
+        screen_button(screen_button(28, 444, "<  >", "Change"), 444, "B", "Leave it");
         plat_present(true);
         plat_sleep(5);
         unsigned k = plat_poll();
@@ -245,14 +281,12 @@ static void games_screen(void)
     int at = 0, top = 0;
     bool changed = false;
     for (;;) {
-        ui_clear(C_BG1, C_BG2);
-        ui_text(W / 2, 18, "Which games are on the shelf?", 34, C_INK, 0, 600);
-        for (int i = top; i < ngames && i < top + 8; i++) {
-            int y = 74 + (i - top) * 44;
-            row(y, i == at, games[i].name, games[i].hidden ? "Hidden" : "On the shelf");
-        }
-        screen_button(24, 440, "A", "Show or hide");
-        screen_button(230, 440, "B", "Done");
+        heading("Games on the shelf", NULL);
+        int shown = ngames < 8 ? ngames : 8;
+        panel(62, shown, 45);
+        for (int i = top; i < ngames && i < top + 8; i++)
+            row(62 + 4 + (i - top) * 45, i == at, games[i].name, games[i].hidden ? "Hidden" : "On the shelf", false);
+        screen_button(screen_button(28, 444, "A", "Show or hide"), 444, "B", "Done");
         plat_present(true);
         plat_sleep(5);
         unsigned k = plat_poll();
@@ -305,12 +339,10 @@ bool parent_menu(void)
         if (n.valid) clock_text(n.minute, s[CLOCK]); else strcpy(s[CLOCK], "Please set");
         static const char *name[COUNT] = { "Give 15 more minutes", "Play time each day", "Bedtime", "Wake-up time",
             "Loudest volume", "Brightness", "Choose games", "Date and time", "Change PIN", "Turn off" };
-        ui_clear(C_BG1, C_BG2);
-        ui_text(W / 2, 10, "For grown-ups", 34, C_INK, 0, 0);
-        for (int i = 0; i < COUNT; i++) row(52 + i * 38, i == at, name[i], s[i][0] ? s[i] : NULL);
-        screen_button(24, 442, "<  >", "Change");
-        screen_button(170, 442, "A", "Choose");
-        screen_button(300, 442, "B", "Done");
+        heading("For grown-ups", NULL);
+        panel(57, COUNT, 37);
+        for (int i = 0; i < COUNT; i++) row(57 + i * 37, i == at, name[i], s[i][0] ? s[i] : NULL, i >= DAILY && i <= BRIGHT);
+        screen_button(screen_button(screen_button(28, 446, "<  >", "Change"), 446, "A", "Choose"), 446, "B", "Done");
         plat_present(true);
         plat_sleep(5);
         unsigned k = plat_poll();

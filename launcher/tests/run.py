@@ -17,9 +17,10 @@ class Card:
         self.name, self.dir = name, Path(tempfile.mkdtemp(prefix="kg-"))
         if roms: make_roms_into(self.dir / "Games")
         if ini: (self.dir / "settings.ini").write_text(ini)
-    def run(self, script, now=NOON, **env):
+    def run(self, script, now=NOON, hello=False, **env):
         s = self.dir / "script"
         s.write_text(script.replace("shot ", f"shot {self.dir}/") + "\nend\n")
+        if not hello: env["KG_NO_HELLO"] = "1"
         e = dict(os.environ, KG_SCRIPT=str(s), KG_FONT=str(HERE / "../assets/Fredoka.ttf"), KG_CORES=CORES,
                  KG_NOW=str(now), ASAN_OPTIONS="detect_leaks=0", UBSAN_OPTIONS="halt_on_error=0", **env)
         r = subprocess.run([str(HERE / "../kidgloves-test"), str(self.dir)], env=e, text=True, errors="replace",
@@ -73,8 +74,18 @@ def first_run():
     c.run("wait 5\nshot boot.ppm\npress A\nwait 60\npress MENU\nwait 5\nhold START+SELECT 70\nwait 5\nshot pin.ppm\n" + "press A\n" * 4 +
           "wait 3\npress RIGHT\n" + "press A\n" * 4 + "wait 3\nshot mismatch.ppm\n" + "press A\n" * 8 +
           "wait 5\nshot clock.ppm\npress UP\npress A\nwait 5\nshot menu.ppm\npress B\nwait 5\nshot shelf.ppm", KG_NO_CLOCK="1")
-    assert near(c.pixel("boot.ppm", 40, 60), (0xe3, 0x9b, 0x2d)), "the games are not the first thing on screen"
+    assert near(c.pixel("boot.ppm", 40, 150), (0xf0, 0xa5, 0x3a)), "the games are not the first thing on screen"
     assert "pin=5555" in (c.dir / "settings.ini").read_text()
+    return c
+
+def hello():
+    """The mitten says hello on switching on, not for long, and any button skips it."""
+    c = Card("hello", roms=False)
+    c.run("wait 50\nshot hello.ppm\nwait 90\nshot shelf.ppm", hello=True)
+    assert near(c.pixel("hello.ppm", 320, 110), (0xef, 0x53, 0x50)), "no mitten"
+    assert near(c.pixel("shelf.ppm", 40, 150), (0xf0, 0xa5, 0x3a)), "still not at the games"
+    c.run("wait 5\npress B\nwait 5\nshot skipped.ppm", hello=True)
+    assert c.pixel("skipped.ppm", 40, 150) == c.pixel("shelf.ppm", 40, 150), "a button does not skip it"
     return c
 
 def saves_and_resume():
@@ -168,7 +179,7 @@ def pictures():
     c.run("wait 5\nshot row0.ppm\n" + "".join(f"press DOWN\nwait 3\nshot row{r}.ppm\n" for r in (1, 2, 3)))
     def tile(i, x, y):                                                 # the row it is in was chosen
         row = i // 3
-        return c.pixel(f"row{row}.ppm", 26 + i % 3 * 204 + x, 24 + row * 322 - max(0, min(row * 322 - 73, 820)) + y)
+        return c.pixel(f"row{row}.ppm", 26 + i % 3 * 204 + x, 92 + row * 352 - max(0, min(row * 352 - 1, 982)) + y)
     for i, want in (0, (255, 0, 255)), (1, (0, 255, 0)), (2, (0, 0, 255)), (8, (255, 0, 0)):
         assert near(tile(i, 90, 126), want), f"{SHELF[i]}: {tile(i, 90, 126)}"
     assert not near(tile(3, 12, 126), (255, 255, 255)), "Ice.png is not for Ice Slide"
@@ -186,8 +197,8 @@ def long_names():
     for n in ("A Cat", "B The Adventures of the Tiny Whale", "C" * 40): (g / f"{n}.nes").write_bytes(b"x")
     c.run("wait 5\npress RIGHT\npress RIGHT\nwait 3\nshot names.ppm")
     def ink(i, line):                                                  # how much text is below tile i
-        y = 24 + 252 + 9 + line * 21
-        return sum(sum(c.pixel("names.ppm", x, yy)) > 480 for yy in range(y + 5, y + 21) for x in range(18 + i * 204, 214 + i * 204))
+        y = 92 + 252 + 13 + line * 21
+        return sum(sum(c.pixel("names.ppm", x, yy)) < 400 for yy in range(y + 5, y + 21) for x in range(18 + i * 204, 214 + i * 204))
     assert ink(1, 0) and not ink(1, 1), "a short name takes one line"
     assert ink(2, 0) > 200 and ink(2, 1) > 200, "a long name does not go on in a second line"
     return c
@@ -249,7 +260,7 @@ GAMES = {"Colour Hop.gbc": (0, 255, 0), "Forest Walk (Demo).gb": None, "Ice Slid
 CORE = {"gb": "gambatte", "gbc": "gambatte", "zip": "gambatte", "nes": "fceumm", "gba": "mgba", "sfc": "snes9x"}
 
 def main():
-    tests = [first_run, saves_and_resume, pulled_battery, daily_limit, bedtime, wrong_pin, parent_settings, pictures, long_names, broken_games,
+    tests = [first_run, hello, saves_and_resume, pulled_battery, daily_limit, bedtime, wrong_pin, parent_settings, pictures, long_names, broken_games,
              crash_on_resume, interrupted_save, nap_and_power, empty_battery]
     skipped = []
     for n, col in GAMES.items():

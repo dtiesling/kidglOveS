@@ -40,7 +40,7 @@ the wrong disk.** Nothing is shown while it works; Ctrl-T shows progress.
 
 Tick these off:
 
-- [ ] The game 2048 appears, right way up, colours right (orange on dark blue to purple)
+- [ ] A red mitten and the name kidglOveS appear, then the game 2048, right way up, colours right (orange on pale blue)
 - [ ] Holding START + SELECT for a second asks you to make a PIN and set the clock
 - [ ] D-pad, A, B, X, Y, START, SELECT, MENU, L1, R1, L2, R2
 - [ ] Left stick moves on the shelf in the right directions
@@ -50,7 +50,7 @@ Tick these off:
 - [ ] Headphones silence the speaker
 - [ ] Brightness in the grown-ups' menu
 - [ ] Power button: screen off, and on again
-- [ ] Battery symbol looks believable; it turns yellow when charging
+- [ ] A battery symbol shows up at the top right once the charge is down to 15 %, and goes away when charging
 - [ ] "Turn off" really turns it off; the clock is right after ten minutes off
 - [ ] Charging while switched off
 

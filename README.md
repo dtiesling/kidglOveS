@@ -2,8 +2,8 @@
 
 A small operating system that turns an Anbernic RG35XX Pro into a kid's game shelf.
 
-It starts straight into the games: a page of big pictures and nothing else. Pick one, press A,
-play. Press MENU to go back to the games.
+A red mitten says hello, and there are the games: a page of big pictures and not much else.
+Pick one, press A, play. Press MENU to go back to the games.
 
 > **Status: not yet tried on a real RG35XX Pro.** The interface, the emulators and the whole
 > system image are tested in emulation. The bootloader, screen, buttons, sound, battery and

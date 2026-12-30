@@ -367,7 +367,7 @@ static void hud(int left, long long volume_until)
     if (over) {
         int w = ui_text_width(s, 28) + 36;
         ui_box(W - w - 12, 12, w, 44, 22, left <= 60 ? C_RED : C_SUN, 235);
-        ui_text(W - w / 2 - 12, 18, s, 28, left <= 60 ? C_INK : 0x2b2d6e, 0, 0);
+        ui_text(W - w / 2 - 12, 18, s, 28, left <= 60 ? C_WHITE : C_INK, 0, 0);
     }
 }
 
