@@ -40,7 +40,7 @@ class VM:
             if "error" in r: raise RuntimeError(r["error"])
     def key(self, *keys, ms=80, wait=0.35):
         self.cmd("send-key", keys=[{"type": "qcode", "data": k} for k in keys], **{"hold-time": ms})
-        time.sleep(ms / 1000 + wait)
+        time.sleep(2 * len(keys) * ms / 1000 + wait)        # QEMU waits this long after each key goes down and up
     def shot(self, name):
         p = SHOTS / f"{self.name}-{name}.ppm"
         self.cmd("screendump", filename=str(p))
@@ -68,6 +68,7 @@ class VM:
         except subprocess.TimeoutExpired: self.p.kill(); raise AssertionError(f"{self.name}: did not power off")
 
 TILE_2048, PAPER = (240, 165, 58), (250, 248, 239)       # PAPER: 2048's own background
+MITTEN = (239, 83, 80)
 
 def part2():
     """Where the games partition starts, straight from the partition table."""
@@ -83,7 +84,7 @@ def mtools(cmd, *a):
 def turn_off(vm):
     vm.key("ret", "shift_r", ms=2500, wait=1)
     for _ in range(4): vm.key("x")
-    vm.key("up"); vm.shot("menu"); vm.key("x")
+    vm.key("up"); vm.until("Turn off chosen in the menu", 400, 407, MITTEN, 5, "menu"); vm.key("x")
     vm.gone(20)
 
 try:
