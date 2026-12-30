@@ -11,7 +11,9 @@ PICTURES Put a .png or .jpg with the name of the game into "Games":
              Games/Space Cat (Europe).gb
              Games/Space Cat.png
          What is in brackets doesn't matter, nor do capitals or dots.
-         Without one, the shelf shows where the game was left off.
+         Without one, a picture is taken from the first ten seconds of
+         the game, while the shelf is on screen. Once played, the
+         shelf shows where the game was left off.
 
 SETTINGS With the games on screen, hold START + SELECT for one second.
          The first time, you make a PIN. Do it before a child does.

@@ -24,19 +24,19 @@ static char root[200];
 
 /* aspect: shape of the picture on the original screen, 0 = square pixels */
 static const System systems[] = {
-    { "gb",  "gambatte", "Game Boy", 0 },
-    { "gbc", "gambatte", "Game Boy Color", 0 },
-    { "gba", "mgba", "Game Boy Advance", 0 },
-    { "nes", "fceumm", "NES", 4.f / 3 },
-    { "sfc", "snes9x", "Super Nintendo", 4.f / 3 },
-    { "smc", "snes9x", "Super Nintendo", 4.f / 3 },
-    { "md",  "genesis_plus_gx", "Mega Drive", 4.f / 3 },
-    { "gen", "genesis_plus_gx", "Mega Drive", 4.f / 3 },
-    { "smd", "genesis_plus_gx", "Mega Drive", 4.f / 3 },
-    { "sms", "genesis_plus_gx", "Master System", 4.f / 3 },
-    { "gg",  "genesis_plus_gx", "Game Gear", 0 },
+    { "gb",  "gambatte", "Game Boy", "GB", 0 },
+    { "gbc", "gambatte", "Game Boy Color", "GBC", 0 },
+    { "gba", "mgba", "Game Boy Advance", "GBA", 0 },
+    { "nes", "fceumm", "NES", "NES", 4.f / 3 },
+    { "sfc", "snes9x", "Super Nintendo", "SNES", 4.f / 3 },
+    { "smc", "snes9x", "Super Nintendo", "SNES", 4.f / 3 },
+    { "md",  "genesis_plus_gx", "Mega Drive", "MD", 4.f / 3 },
+    { "gen", "genesis_plus_gx", "Mega Drive", "MD", 4.f / 3 },
+    { "smd", "genesis_plus_gx", "Mega Drive", "MD", 4.f / 3 },
+    { "sms", "genesis_plus_gx", "Master System", "SMS", 4.f / 3 },
+    { "gg",  "genesis_plus_gx", "Game Gear", "GG", 0 },
 };
-static const System builtin = { "", "2048", "Built in", 0 };
+static const System builtin = { "", "2048", "Built in", "", 0 };
 #define NSYS (sizeof systems / sizeof *systems)
 
 static const System *system_for(const char *file)
@@ -350,6 +350,7 @@ static void add_game(const char *id, const char *name, const System *s)
     snprintf(g->name, sizeof g->name, "%s", name);
     g->sys = s;
     g->hidden = is_hidden(id);
+    g->looked = false;
 }
 
 /* Every picture in Games/, for those whose name isn't exactly that of the game. */

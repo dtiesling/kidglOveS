@@ -32,6 +32,17 @@ def nes():
     prg = code.ljust(0x3FFA, b"\xff") + struct.pack("<HHH", 0xC000, 0xC000, 0xC000)
     return b"NES\x1a\x01\x01\x00\x00" + bytes(8) + prg + bytes(0x2000)
 
+def nes_demo():
+    """Red and white stripes for about eight seconds, then something else in every frame."""
+    vblank = "2C022010FB"
+    code = bytes.fromhex("78D8A2FF9A" + vblank * 2 +
+        "A93F8D0620A9008D0620A9168D0720A9308D0720"   # red, white
+        "A9008D0620A9008D0620A90A8D0120"
+        "A2F0" + vblank * 2 + "CAD0F3" "A000")       # 240 x 2 frames
+    code += bytes.fromhex(vblank + "A93F8D0620A9008D0620" "C88C0720" "A9008D06208D0620") + b"\x4c" + struct.pack("<H", 0xC000 + len(code))
+    prg = code.ljust(0x3FFA, b"\xff") + struct.pack("<HHH", 0xC000, 0xC000, 0xC000)
+    return b"NES\x1a\x01\x01\x00\x00" + bytes(8) + prg + b"\xf0" * 8 + bytes(0x2000 - 8)
+
 def snes():
     rom = bytearray(0x8000)
     code = bytes.fromhex("7818FB" "E230" "A98F8D0021" "9C2121" "A9008D2221" "A97C8D2221" "A90F8D0021" "80FE")

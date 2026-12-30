@@ -4,6 +4,7 @@
  *   press A         tap (or: press START+SELECT)
  *   hold A N        hold for N frames
  *   shot FILE       save what is on screen as a PPM
+ *   background      let frames pass until the launcher's other processes are done
  *   battery N       set the charge
  *   end             stop here (exit status 0)
  */
@@ -14,6 +15,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
+#include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -119,6 +121,10 @@ unsigned plat_poll(void)
         t->hold = 0;
         if (!strcmp(cmd, "end")) { fflush(stdout); _exit(t->done ? 0 : (t->done = true, 77)); }
         else if (!strcmp(cmd, "wait")) t->left = atoi(arg);
+        else if (!strcmp(cmd, "background")) {
+            siginfo_t si;
+            if (waitid(P_ALL, 0, &si, WEXITED | WNOHANG | WNOWAIT) == 0) { t->pos -= used; t->left = 1; usleep(500); }
+        }
         else if (!strcmp(cmd, "shot")) shot(arg);
         else if (!strcmp(cmd, "battery")) t->battery = atoi(arg);
         else if (!strcmp(cmd, "hold") || !strcmp(cmd, "press")) {

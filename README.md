@@ -34,6 +34,7 @@ original card back brings the original system back.
 
 ## What it does
 
+- **Shows what's what.** Every cover has a small mark for its console, such as NES or GBA.
 - **Saves by itself.** Every game goes on exactly where it was left.
 - **Keeps to your limits.** Set minutes per day, bedtime, wake-up time and the loudest volume.
 - **Stays offline.** There is no networking in the system at all: no Wi-Fi, no store, no ads.
@@ -70,7 +71,8 @@ You need an RG35XX Pro, a spare microSD card (4 GB or more) and a computer with 
 2. Copy games you own into the `Games` folder of the drive called **KIDGLOVES**. Leave the other
    drive, KGBOOT, alone: that is the system.
 3. For a cover, add a `.png` or `.jpg` with the same name as the game, such as `Space Cat.png` for
-   `Space Cat.gb`.
+   `Space Cat.gb`. Without one, the handheld takes a picture from the first ten seconds of the game
+   while the shelf is on screen. Once played, the shelf shows where the game was left off.
 4. Eject both drives before taking the card out.
 
 | Console | Files |
