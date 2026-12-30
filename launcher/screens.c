@@ -292,6 +292,8 @@ static void games_screen(void)
     int at = 0, top = 0;
     bool changed = false;
     for (;;) {
+        bool any = false;                      /* X takes them all off, or puts them all on when none is left */
+        for (int i = 0; i < ngames; i++) any |= !games[i].hidden;
         heading("Games on the shelf", NULL);
         int shown = ngames < 8 ? ngames : 8;
         panel(62, shown, 45);
@@ -302,7 +304,7 @@ static void games_screen(void)
             ui_text(308, y + 8, games[i].sys->label, 18, soft, -1, 150);
             ui_text(W - 42, y + 5, games[i].hidden ? "Hidden" : "On the shelf", 23, soft, 1, 0);
         }
-        screen_button(screen_button(28, 444, "A", "Show or hide"), 444, "B", "Done");
+        screen_button(screen_button(screen_button(28, 444, "A", "Show or hide"), 444, "X", any ? "Hide all" : "Show all"), 444, "B", "Done");
         plat_present(true);
         plat_sleep(5);
         unsigned k = plat_poll();
@@ -313,6 +315,10 @@ static void games_screen(void)
         if (at < top) top = at;
         if (at > top + 7) top = at - 7;
         if (k & (K_A | K_LEFT | K_RIGHT)) { games[at].hidden = !games[at].hidden; changed = true; }
+        else if (k & K_X) {
+            for (int i = 0; i < ngames; i++) games[i].hidden = any;
+            changed = true;
+        }
         if (k & (K_B | K_MENU)) break;
     }
     if (changed) settings_save();
