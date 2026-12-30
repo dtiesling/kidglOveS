@@ -53,6 +53,8 @@ PICTURES Put a .png or .jpg with the name of the game into "Games":
 
 SETTINGS With the games on screen, hold START + SELECT for one second.
          The first time, you make a PIN. Do it before a child does.
+         "Choose games" says which are on the shelf: A shows or hides
+         one, X hides them all or puts them all back.
          Forgot the PIN? It is in settings.ini on this card:
          right-click it, Open With, TextEdit.
 

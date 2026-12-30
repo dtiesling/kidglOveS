@@ -336,6 +336,21 @@ def parent_settings():
     assert (c.dir / "Saves/recent.txt").read_text().startswith("Forest Walk"), "hidden game still on the shelf"
     return c
 
+def all_games():
+    """X takes every game off the shelf, and puts them all back when none is left."""
+    c = Card("all")
+    menu = PARENT + "press DOWN\n" * 6 + "press A\nwait 3\n"
+    hidden = lambda: (c.dir / "settings.ini").read_text().count("hide=")
+    c.run(menu + "press DOWN\npress A\npress X\nwait 2\nshot none.ppm\npress B\nwait 2\npress B\nwait 5\nshot empty.ppm\n"
+          "press DOWN\npress RIGHT\npress R1\npress A\nwait 30")       # nothing to start
+    assert hidden() == len(SHELF), "some games are still on the shelf"
+    assert not (c.dir / "Saves/recent.txt").exists(), "a hidden game started"
+    c.run(menu + "press A\npress B\nwait 2\npress B\nwait 5\npress A\nwait 60")       # all off, then one back on
+    assert hidden() == len(SHELF) - 1 and (c.dir / "Saves/recent.txt").exists(), "could not put one game back"
+    c.run(menu + "press X\npress X\nwait 2\nshot all.ppm\npress B\nwait 2\npress B\nwait 5")
+    assert hidden() == 0, "some games are still hidden"
+    return c
+
 def png(path, color, w=40, h=30, top=None):
     c = lambda t, d: struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d))
     path.parent.mkdir(exist_ok=True)
@@ -512,7 +527,7 @@ GAMES = {"Colour Hop.gbc": (0, 255, 0), "Forest Walk (Demo).gb": None, "Ice Slid
 CORE = {"gb": "gambatte", "gbc": "gambatte", "zip": "gambatte", "nes": "fceumm", "gba": "mgba", "sfc": "snes9x"}
 
 def main():
-    tests = [first_run, hello, kept_covers, saves_and_resume, start_over, pulled_battery, daily_limit, bedtime, wrong_pin, parent_settings, pictures, console_marks, photos, photo_of_title, long_names, broken_games, which_console, missing_bios, own_saves,
+    tests = [first_run, hello, kept_covers, saves_and_resume, start_over, pulled_battery, daily_limit, bedtime, wrong_pin, parent_settings, all_games, pictures, console_marks, photos, photo_of_title, long_names, broken_games, which_console, missing_bios, own_saves,
              crash_on_resume, interrupted_save, nap_and_power, battery_on_shelf, empty_battery]
     skipped = []
     for n, col in GAMES.items():

@@ -494,9 +494,10 @@ static int by_part(const void *a, const void *b) { return strcasecmp(a, b); }
 static void drop_parts(void)
 {
     int kept = 0;
-    if (nparts) qsort(parts, nparts, sizeof *parts, by_part);
+    if (!nparts) return;
+    qsort(parts, nparts, sizeof *parts, by_part);
     for (int i = 0; i < ngames; i++)
-        if (!nparts || !bsearch(games[i].id, parts, nparts, sizeof *parts, by_part)) games[kept++] = games[i];
+        if (!bsearch(games[i].id, parts, nparts, sizeof *parts, by_part)) games[kept++] = games[i];
     ngames = kept;
 }
 
