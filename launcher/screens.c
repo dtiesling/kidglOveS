@@ -46,7 +46,7 @@ void screen_message(const char *big, const char *small, Px glow)
     ui_clear(C_BG1, C_BG2);
     ui_face(W / 2, 170, 64, glow, DARK, glow == C_RED ? -1 : 1);
     ui_text(W / 2, 262, big, 44, C_INK, 0, 600);
-    if (small) ui_text(W / 2, 322, small, 26, C_SOFT, 0, 600);
+    if (small) ui_text_wrap(W / 2, 322, small, 26, C_SOFT, 0, 600);
 }
 
 void screen_time_up(StopReason why)
@@ -171,7 +171,10 @@ static bool pin_ask(void)
 static void row(int y, bool on, const char *left, const char *right)
 {
     if (on) ui_box(24, y, W - 48, 38, 14, C_SUN, 255);
-    ui_text(42, y + 5, left, 26, on ? DARK : C_INK, -1, right ? 330 : 550);
+    int room = right ? 330 : 550, size = 26;
+    while (size > 19 && ui_text_width(left, size) > room) size--;
+    if (size > 19) ui_text(42, y + 5 + (26 - size) / 2, left, size, on ? DARK : C_INK, -1, 0);
+    else ui_text_wrap(42, y + 1, left, 19, on ? DARK : C_INK, -1, room);
     if (right) ui_text(W - 42, y + 5, right, 26, on ? DARK : C_SOFT, 1, 230);
 }
 

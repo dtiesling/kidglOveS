@@ -158,6 +158,47 @@ void ui_text(int x, int y, const char *s, int size, Px c, int align, int max_w)
     }
 }
 
+/* How much of it goes on the first line; 0 = all */
+static size_t first_line(const char *s, int size, int max_w)
+{
+    char line[512];
+    size_t fits = 0, end = 0;
+    if (ui_text_width(s, size) > max_w) {
+        for (const char *p = s; *p;) {
+            bool gap = *p == ' ', dash = *p == '-';
+            if (gap && fits) end = fits;
+            next_cp(&p);
+            size_t n = p - s;
+            if (n >= sizeof line) break;
+            memcpy(line, s, n);
+            line[n] = 0;
+            if (ui_text_width(line, size) > max_w) break;
+            fits = n;
+            if (dash) end = n;
+        }
+        if (!end) end = fits;                  /* one very long word */
+    }
+    return end;
+}
+
+void ui_text_wrap(int x, int y, const char *s, int size, Px c, int align, int max_w)
+{
+    char line[512];
+    size_t end;
+    const char *rest;
+    for (int least = size * 4 / 5;; size--) {
+        end = first_line(s, size, max_w);
+        for (rest = s + end; *rest == ' '; rest++) {}
+        if (!end || size == least || ui_text_width(rest, size) <= max_w) break;
+    }
+    if (!end) { ui_text(x, y, s, size, c, align, max_w); return; }
+    memcpy(line, s, end);
+    line[end] = 0;
+    ui_text(x, y, line, size, c, align, max_w);
+    s = rest;
+    ui_text(x, y + size * 15 / 16, s, size, c, align, max_w);
+}
+
 /* ---- images ---- */
 void ui_image(const Image *im, int x, int y, int w, int h, int r)
 {

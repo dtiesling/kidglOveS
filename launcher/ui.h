@@ -19,6 +19,8 @@ void ui_face(int cx, int cy, int r, Px c, Px ink, int mood);
 int  ui_text_width(const char *s, int size);
 /* align: -1 left, 0 centre, 1 right. Shortened with "..." past max_w (0 = no limit). */
 void ui_text(int x, int y, const char *s, int size, Px c, int align, int max_w);
+/* The same, but going on in a second line if need be, then up to a fifth smaller, before anything is cut off. */
+void ui_text_wrap(int x, int y, const char *s, int size, Px c, int align, int max_w);
 /* Fill the box, cropping the edges, with rounded corners. */
 void ui_image(const Image *im, int x, int y, int w, int h, int r);
 Image ui_load_image(const char *path);

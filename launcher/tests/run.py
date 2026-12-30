@@ -168,7 +168,7 @@ def pictures():
     c.run("wait 5\nshot row0.ppm\n" + "".join(f"press DOWN\nwait 3\nshot row{r}.ppm\n" for r in (1, 2, 3)))
     def tile(i, x, y):                                                 # the row it is in was chosen
         row = i // 3
-        return c.pixel(f"row{row}.ppm", 26 + i % 3 * 204 + x, 24 + row * 300 - max(0, min(row * 300 - 83, 734)) + y)
+        return c.pixel(f"row{row}.ppm", 26 + i % 3 * 204 + x, 24 + row * 322 - max(0, min(row * 322 - 73, 820)) + y)
     for i, want in (0, (255, 0, 255)), (1, (0, 255, 0)), (2, (0, 0, 255)), (8, (255, 0, 0)):
         assert near(tile(i, 90, 126), want), f"{SHELF[i]}: {tile(i, 90, 126)}"
     assert not near(tile(3, 12, 126), (255, 255, 255)), "Ice.png is not for Ice Slide"
@@ -178,6 +178,18 @@ def pictures():
         assert near(tile(i, 90, end), (0, 200, 0)), f"the cover of {SHELF[i]} is not where it should be"
     r, green, b = tile(5, 90, 235)
     assert r + 40 < green < 150, f"no soft background below a wide cover: {r, green, b}"
+    return c
+
+def long_names():
+    c = Card("names", roms=False)
+    g = c.dir / "Games"; g.mkdir()
+    for n in ("A Cat", "B The Adventures of the Tiny Whale", "C" * 40): (g / f"{n}.nes").write_bytes(b"x")
+    c.run("wait 5\npress RIGHT\npress RIGHT\nwait 3\nshot names.ppm")
+    def ink(i, line):                                                  # how much text is below tile i
+        y = 24 + 252 + 9 + line * 21
+        return sum(sum(c.pixel("names.ppm", x, yy)) > 480 for yy in range(y + 5, y + 21) for x in range(18 + i * 204, 214 + i * 204))
+    assert ink(1, 0) and not ink(1, 1), "a short name takes one line"
+    assert ink(2, 0) > 200 and ink(2, 1) > 200, "a long name does not go on in a second line"
     return c
 
 def broken_games():
@@ -237,7 +249,7 @@ GAMES = {"Colour Hop.gbc": (0, 255, 0), "Forest Walk (Demo).gb": None, "Ice Slid
 CORE = {"gb": "gambatte", "gbc": "gambatte", "zip": "gambatte", "nes": "fceumm", "gba": "mgba", "sfc": "snes9x"}
 
 def main():
-    tests = [first_run, saves_and_resume, pulled_battery, daily_limit, bedtime, wrong_pin, parent_settings, pictures, broken_games,
+    tests = [first_run, saves_and_resume, pulled_battery, daily_limit, bedtime, wrong_pin, parent_settings, pictures, long_names, broken_games,
              crash_on_resume, interrupted_save, nap_and_power, empty_battery]
     skipped = []
     for n, col in GAMES.items():

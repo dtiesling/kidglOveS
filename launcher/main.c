@@ -8,14 +8,14 @@
 
 #define COLS 3
 #define COL_W 204
-#define ROW_H 300
+#define ROW_H 322
 #define ROWS 3                             /* one whole row, and a peek at those above and below */
 #define TOP 24
 #define PAGE (COLS * 2)
 #define SLOTS (COLS * ROWS)
 #define TILE_W 180                         /* 5:7, the shape of most game boxes */
 #define TILE_H 252
-#define ROW_NEEDS (TOP + TILE_H + 38)      /* with the yellow frame and the name */
+#define ROW_NEEDS (TOP + TILE_H + 58)      /* with the yellow frame and two lines of name */
 #define NAP_AFTER 180000                   /* ms without a button on the shelf */
 
 static int shelf[4096], nshelf;            /* the games that aren't hidden */
@@ -50,7 +50,7 @@ static void draw_tile(int g, int x, int y, bool on)
         int size = number ? 68 : 120;
         ui_text(x + TILE_W / 2, y + TILE_H / 2 - size * 5 / 9, number ? "2048" : first, size, C_INK, 0, 0);
     }
-    ui_text(x + TILE_W / 2, y + TILE_H + 9, game->name, 23, on ? C_SUN : C_INK, 0, COL_W - 6);
+    ui_text_wrap(x + TILE_W / 2, y + TILE_H + 9, game->name, 23, on ? C_SUN : C_INK, 0, COL_W - 12);
 }
 
 /* Nothing but the games. Only a nearly empty battery earns a place next to them. */
