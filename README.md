@@ -97,6 +97,8 @@ included except 2048.
 
 ## Good to know
 
+- **Choosing games:** hold START + SELECT and pick **Choose games**. A shows or hides one game, and X hides
+  them all, or shows them all when every game is hidden.
 - **Power button:** turns the screen off. After three minutes the handheld saves and powers down.
 - **Forgot the PIN?** It is in `settings.ini` on the KIDGLOVES drive. Limits stop a child with the
   handheld, not one with a computer.
