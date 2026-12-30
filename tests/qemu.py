@@ -94,7 +94,7 @@ try:
     vm.until("the games", 40, 60, TILE_2048, 90, "shelf")
     print(f"ok    first start: straight to the games after {time.time() - t0:.0f} s")
     vm.key("x", wait=4); vm.shot("game")
-    vm.key("esc", wait=2); vm.until("the games again", 116, 50, PAPER, 10, "after")
+    vm.key("esc", wait=2); vm.until("the games again", 116, 67, PAPER, 10, "after")
     print("ok    played, MENU went back to the games")
     vm.key("ret", "shift_r", ms=2500, wait=1); vm.shot("pin")
     for _ in range(8): vm.key("x")                          # make the PIN 5555
@@ -111,7 +111,7 @@ try:
     gba = WORK / "Orange Orchard.gba"; gba.write_bytes(make_roms.gba())
     mtools("mcopy", str(rom), "::Games/"); mtools("mcopy", str(gba), "::Games/")
     t0 = time.time(); vm = VM("second")
-    vm.until("the games", 116, 50, PAPER, 90, "shelf")
+    vm.until("the games", 116, 67, PAPER, 90, "shelf")
     print(f"ok    second start: shelf after {time.time() - t0:.0f} s")
     vm.key("right"); vm.key("x"); vm.until("green game", 320, 240, (0, 255, 0), 15, "gbc")
     vm.key("esc", wait=2)
@@ -121,7 +121,7 @@ try:
     # cut the power with the card in use: the next start must repair it and keep everything
     vm.p.kill(); vm.p.wait()
     vm = VM("third")
-    vm.until("the games", 116, 95, (255, 132, 0), 90, "shelf")
+    vm.until("the games", 116, 149, (255, 132, 0), 90, "shelf")
     turn_off(vm)
     log = mtools("mtype", "::Logs/boot.txt")
     assert "checking the card" in log, log[:1500]

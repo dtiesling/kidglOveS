@@ -2,7 +2,7 @@
 """Play through the launcher on the pretend handheld and check what is on screen and on the card.
 Needs KG_CORES to point at libretro cores built for this computer. Every scenario has its own
 card, so they all run at once. Pictures are kept in KG_SHOTS if set."""
-import concurrent.futures as cf, os, shutil, subprocess, sys, tempfile
+import concurrent.futures as cf, os, shutil, struct, subprocess, sys, tempfile, zlib
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -147,6 +147,39 @@ def parent_settings():
     assert (c.dir / "Saves/recent.txt").read_text().startswith("Forest Walk"), "hidden game still on the shelf"
     return c
 
+def png(path, color, w=40, h=30, top=None):
+    c = lambda t, d: struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d))
+    path.parent.mkdir(exist_ok=True)
+    path.write_bytes(b"\x89PNG\r\n\x1a\n" + c(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) +
+                     c(b"IDAT", zlib.compress(b"".join(b"\0" + bytes(top if top and y < h // 5 else color) * w for y in range(h)))) + c(b"IEND", b""))
+
+def pictures():
+    """Next to the game with the same name, or anywhere in Games with the name on the shelf."""
+    c = Card("pictures")
+    g = c.dir / "Games"
+    png(g / "Colour Hop.png", (0, 255, 0))
+    png(g / "forest-walk.PNG", (0, 0, 255))
+    png(g / "Covers/The Ocean (Europe).png", (255, 0, 0))
+    png(g / "Ice.png", (255, 255, 255))                                # not "Ice Slide"
+    png(g / "2048.png", (255, 0, 255))
+    png(g / "Orange Orchard.png", (0, 200, 0), 100, 70, top=(255, 255, 255))      # a wide box
+    png(g / "Pocket Party.png", (0, 200, 0), 50, 70, top=(255, 255, 255))         # a tall one
+    (g / "Little_Red_Car (USA).png").write_bytes(b"not a picture")
+    c.run("wait 5\nshot row0.ppm\n" + "".join(f"press DOWN\nwait 3\nshot row{r}.ppm\n" for r in (1, 2, 3)))
+    def tile(i, x, y):                                                 # the row it is in was chosen
+        row = i // 3
+        return c.pixel(f"row{row}.ppm", 26 + i % 3 * 204 + x, 24 + row * 300 - max(0, min(row * 300 - 83, 734)) + y)
+    for i, want in (0, (255, 0, 255)), (1, (0, 255, 0)), (2, (0, 0, 255)), (8, (255, 0, 0)):
+        assert near(tile(i, 90, 126), want), f"{SHELF[i]}: {tile(i, 90, 126)}"
+    assert not near(tile(3, 12, 126), (255, 255, 255)), "Ice.png is not for Ice Slide"
+    assert not near(tile(4, 12, 126), (0, 0, 0)), "a broken picture hides the coloured tile"
+    for i, top, end in (5, 63 + 6, 63 + 118), (6, 4, 246):
+        assert near(tile(i, 90, top), (255, 255, 255)), f"the top of the cover of {SHELF[i]} is cut off"
+        assert near(tile(i, 90, end), (0, 200, 0)), f"the cover of {SHELF[i]} is not where it should be"
+    r, green, b = tile(5, 90, 235)
+    assert r + 40 < green < 150, f"no soft background below a wide cover: {r, green, b}"
+    return c
+
 def broken_games():
     c = Card("broken", roms=False)
     g = c.dir / "Games"; g.mkdir()
@@ -204,7 +237,7 @@ GAMES = {"Colour Hop.gbc": (0, 255, 0), "Forest Walk (Demo).gb": None, "Ice Slid
 CORE = {"gb": "gambatte", "gbc": "gambatte", "zip": "gambatte", "nes": "fceumm", "gba": "mgba", "sfc": "snes9x"}
 
 def main():
-    tests = [first_run, saves_and_resume, pulled_battery, daily_limit, bedtime, wrong_pin, parent_settings, broken_games,
+    tests = [first_run, saves_and_resume, pulled_battery, daily_limit, bedtime, wrong_pin, parent_settings, pictures, broken_games,
              crash_on_resume, interrupted_save, nap_and_power, empty_battery]
     skipped = []
     for n, col in GAMES.items():

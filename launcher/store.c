@@ -1,6 +1,7 @@
 #define _GNU_SOURCE
 #include "store.h"
 #include "plat.h"
+#include <ctype.h>
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -351,6 +352,37 @@ static void add_game(const char *id, const char *name, const System *s)
     g->hidden = is_hidden(id);
 }
 
+/* Every picture in Games/, for those whose name isn't exactly that of the game. */
+static char (*pics)[256];
+static int npics;
+
+static bool is_picture(const char *file)
+{
+    const char *dot = strrchr(file, '.');
+    return dot && (!strcasecmp(dot, ".png") || !strcasecmp(dot, ".jpg") || !strcasecmp(dot, ".jpeg"));
+}
+
+static void add_picture(const char *id)
+{
+    if (npics % 64 == 0) {
+        void *p = realloc(pics, (npics + 64) * sizeof *pics);
+        if (!p) return;
+        pics = p;
+    }
+    snprintf(pics[npics++], sizeof *pics, "%s", id);
+}
+
+/* The same letters and digits: "Super Mario Bros." and "super_mario_bros" */
+static bool same_name(const char *a, const char *b)
+{
+    for (bool any = false;; a++, b++, any = true) {
+        while (*a && !(*a & 0x80) && !isalnum((unsigned char)*a)) a++;
+        while (*b && !(*b & 0x80) && !isalnum((unsigned char)*b)) b++;
+        if (!*a || !*b) return any && *a == *b;
+        if (tolower((unsigned char)*a) != tolower((unsigned char)*b)) return false;
+    }
+}
+
 static void scan(const char *sub, int depth)
 {
     char dir[512];
@@ -365,6 +397,7 @@ static void scan(const char *sub, int depth)
         snprintf(path, sizeof path, "%s/%s", dir, e->d_name);
         if (stat(path, &st)) continue;
         if (S_ISDIR(st.st_mode)) { if (depth < 5) scan(id, depth + 1); continue; }
+        if (is_picture(e->d_name)) { add_picture(id); continue; }
         const char *dot = strrchr(e->d_name, '.');
         const System *s = dot && !strcasecmp(dot, ".zip") ? zip_system(path) : system_for(e->d_name);
         if (!s) continue;
@@ -410,7 +443,7 @@ static int recent_read(char ids[RECENT][256])
 void library_scan(void)
 {
     char ids[RECENT][256];
-    ngames = 0;
+    ngames = npics = 0;
     add_game("builtin/2048", "2048", &builtin);
     scan("", 0);
     qsort(games, ngames, sizeof *games, by_name);
@@ -469,6 +502,39 @@ static Image shrink(Image im, int w, int h)
     return im;
 }
 
+/* A cover in one piece. What it leaves free is filled with a dark blur of itself. */
+static Image fit(Image im, int w, int h)
+{
+    enum { BW = 8, BH = 6 };
+    static Px keep[W * H];
+    Px blur[BH][BW];
+    int fw = w, fh = im.px ? im.h * w / im.w : 0;
+    if (fh > h) { fh = h; fw = im.w * h / im.h; }
+    /* Nearly the right shape: fill the tile. A sliver would be no use either. */
+    if (!im.px || (fw * 8 >= w * 7 && fh * 8 >= h * 7) || fw < w / 6 || fh < h / 6) return shrink(im, w, h);
+    memcpy(keep, fb, sizeof fb);
+    ui_image(&im, 0, 0, BW, BH, 0);
+    for (int y = 0; y < BH; y++) memcpy(blur[y], fb + y * W, sizeof blur[y]);
+    for (int y = 0; y < h; y++)
+        for (int x = 0; x < w; x++) {
+            int u = x * (BW - 1) * 256 / w, v = y * (BH - 1) * 256 / h, a = u & 255, b = v & 255;
+            const Px *t = &blur[v >> 8][u >> 8], *l = t + BW;
+            Px out = 0;
+            for (int c = 0; c < 24; c += 8) {
+                int top = (t[0] >> c & 255) * (256 - a) + (t[1] >> c & 255) * a;
+                int low = (l[0] >> c & 255) * (256 - a) + (l[1] >> c & 255) * a;
+                out |= (Px)(((top >> 8) * (256 - b) + (low >> 8) * b) * 9 >> 12) << c;     /* 9/16 as bright */
+            }
+            fb[y * W + x] = out;
+        }
+    ui_image(&im, (w - fw) / 2, (h - fh) / 2, fw, fh, 0);
+    ui_free_image(&im);
+    im = (Image){ w, h, malloc(w * h * sizeof(Px)) };
+    for (int y = 0; im.px && y < h; y++) memcpy(im.px + y * w, fb + y * W, w * sizeof(Px));
+    memcpy(fb, keep, sizeof fb);
+    return im;
+}
+
 Image game_picture(const Game *g, int w, int h)
 {
     static const char *ext[] = { "png", "jpg", "jpeg", "PNG", "JPG" };
@@ -481,7 +547,16 @@ Image game_picture(const Game *g, int w, int h)
         snprintf(dot + 1, p + sizeof p - dot - 1, "%s", ext[i]);
         if (access(p, R_OK)) continue;
         Image im = ui_load_image(p);
-        if (im.px) return shrink(im, w, h);
+        if (im.px) return fit(im, w, h);
+    }
+    for (int i = 0; i < npics; i++) {
+        const char *file = strrchr(pics[i], '/');
+        char name[128];
+        pretty_name(file ? file + 1 : pics[i], name, sizeof name);
+        if (!same_name(name, g->name)) continue;
+        snprintf(p, sizeof p, "%s/Games/%s", root, pics[i]);
+        Image im = ui_load_image(p);
+        if (im.px) return fit(im, w, h);
     }
     save_path(g, "pic", p);
     uint16_t *s = (uint16_t *)file_read(p, &n, 1 << 20);

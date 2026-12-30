@@ -7,9 +7,10 @@ GAMES    In Finder, drag games you own into the "Games" folder.
          Master System (.sms)  Game Gear (.gg)
          One game per .zip works too.
 
-PICTURES Put a .png or .jpg with the same name next to the game:
-             Games/Space Cat.gb
+PICTURES Put a .png or .jpg with the name of the game into "Games":
+             Games/Space Cat (Europe).gb
              Games/Space Cat.png
+         What is in brackets doesn't matter, nor do capitals or dots.
          Without one, the shelf shows where the game was left off.
 
 SETTINGS With the games on screen, hold START + SELECT for one second.

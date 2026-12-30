@@ -7,12 +7,15 @@
 #include <string.h>
 
 #define COLS 3
-#define ROW_H 190
-#define ROWS 3                             /* two whole rows, and a peek at the next */
+#define COL_W 204
+#define ROW_H 300
+#define ROWS 3                             /* one whole row, and a peek at those above and below */
+#define TOP 24
 #define PAGE (COLS * 2)
 #define SLOTS (COLS * ROWS)
-#define TILE_W 184
-#define TILE_H 134
+#define TILE_W 180                         /* 5:7, the shape of most game boxes */
+#define TILE_H 252
+#define ROW_NEEDS (TOP + TILE_H + 38)      /* with the yellow frame and the name */
 #define NAP_AFTER 180000                   /* ms without a button on the shelf */
 
 static int shelf[4096], nshelf;            /* the games that aren't hidden */
@@ -35,30 +38,33 @@ static void draw_tile(int g, int x, int y, bool on)
         pic[slot].game = g;
         pic[slot].tried = true;
     }
-    if (on) ui_box(x - 7, y - 7, TILE_W + 14, TILE_H + 14, 24, C_SUN, 255);
-    if (pic[slot].im.px) ui_image(&pic[slot].im, x, y, TILE_W, TILE_H, 18);
+    if (on) ui_box(x - 7, y - 7, TILE_W + 14, TILE_H + 14, 28, C_SUN, 255);
+    if (pic[slot].im.px) ui_image(&pic[slot].im, x, y, TILE_W, TILE_H, 22);
     else {
-        ui_box(x, y, TILE_W, TILE_H, 18, game->sys->color, 255);
-        ui_circle(x + TILE_W - 34, y + 34, 26, C_INK, 28);
+        ui_box(x, y, TILE_W, TILE_H, 22, game->sys->color, 255);
+        ui_circle(x + TILE_W - 46, y + 46, 36, C_INK, 28);
         char first[5] = {0};
         first[0] = game->name[0];
         for (int i = 1; i < 4 && (game->name[i] & 0xc0) == 0x80; i++) first[i] = game->name[i];
-        ui_text(x + TILE_W / 2, y + 30, strcmp(game->name, "2048") ? first : "2048", strcmp(game->name, "2048") ? 84 : 64, C_INK, 0, 0);
+        bool number = !strcmp(game->name, "2048");
+        int size = number ? 68 : 120;
+        ui_text(x + TILE_W / 2, y + TILE_H / 2 - size * 5 / 9, number ? "2048" : first, size, C_INK, 0, 0);
     }
-    ui_text(x + TILE_W / 2, y + TILE_H + 9, game->name, 23, on ? C_SUN : C_INK, 0, TILE_W);
+    ui_text(x + TILE_W / 2, y + TILE_H + 9, game->name, 23, on ? C_SUN : C_INK, 0, COL_W - 6);
 }
 
 /* Nothing but the games. Only a nearly empty battery earns a place next to them. */
 static void draw_shelf(int at)
 {
-    static int top;                        /* first row in view */
     bool charging;
-    int batt = plat_battery(&charging), row = at / COLS;
-    if (row < top) top = row;
-    if (row > top + 1) top = row - 1;
+    int batt = plat_battery(&charging);
+    /* The chosen row in the middle, but no empty space above the first or below the last. */
+    int scroll = at / COLS * ROW_H - (H - ROW_NEEDS) / 2, end = (nshelf - 1) / COLS * ROW_H + ROW_NEEDS - H;
+    if (scroll > end) scroll = end;
+    if (scroll < 0) scroll = 0;
     ui_clear(C_BG1, C_BG2);
-    for (int i = top * COLS; i < nshelf && i < (top + ROWS) * COLS; i++)
-        draw_tile(shelf[i], 24 + i % COLS * 204, 28 + (i / COLS - top) * ROW_H, i == at);
+    for (int i = scroll / ROW_H * COLS; i < nshelf && i / COLS * ROW_H - scroll + TOP - 8 < H; i++)
+        draw_tile(shelf[i], 26 + i % COLS * COL_W, TOP + i / COLS * ROW_H - scroll, i == at);
     if (!nshelf) ui_text(W / 2, 210, "No games yet", 36, C_SOFT, 0, 0);
     if (batt >= 0 && batt <= 15 && !charging) screen_battery(W - 60, 8, batt, charging);
 }
