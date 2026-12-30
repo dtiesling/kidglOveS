@@ -1,23 +1,28 @@
 ---
 name: release
-description: Release a new version of kidglOveS - commit the release notes, tag main with a semantic version, and let GitHub Actions build, test and publish the SD card image. Use when asked to release, cut or publish a version.
+description: Release a new version of kidglOveS - open a pull request with the release notes; merging it makes GitHub Actions tag main, then build, test and publish the SD card image. Works in a cloud session. Use when asked to release, cut or publish a version.
 argument-hint: "[major|minor|patch|X.Y.Z]"
 ---
 
 # Release kidglOveS
 
-A release is always what is on `origin/main`, never the working tree. The script
-`.claude/skills/release/release.sh` commits the notes and pushes the tag. The tag starts the Release workflow
-(`.github/workflows/release.yml`), which builds the image, tests it in QEMU and publishes it.
+A release is always what is on `origin/main`, never the working tree. Your part is a pull request with the
+release notes; the user's part is merging it. GitHub Actions does the rest:
 
-## 1. Check that it can work
+1. `.github/workflows/tag.yml` sees the new notes on `main` and tags `main` with their version.
+2. `.github/workflows/release.yml` builds the image from the tag, tests it in QEMU and publishes it.
 
-- Tagging needs git with write access to `main` and to tags. A Claude Code cloud session doesn't have
-  that: it may only push branches. Do steps 2 and 3 there, then give the user the notes and the command
-  from step 4 to run on their own computer.
-- A tag can't be taken back, so the image should be known to build. If anything under `os/` or `launcher/`
-  changed since the last build that passed, suggest a trial first: Actions > Release > Run workflow, on
-  `main`. It builds and tests, and publishes nothing.
+So this works from anywhere, also from a Claude Code cloud session, which may push branches but not tags. Don't
+push a tag or create a release yourself. Where `gh run` and `gh pr` are refused, use `gh api`.
+
+## 1. Check that the image builds
+
+A tag can't be taken back, so a version whose build fails is used up. Look for a Release run on `main` that passed:
+
+    gh api 'repos/{owner}/{repo}/actions/workflows/release.yml/runs?status=success&per_page=5' --jq '.workflow_runs[] | {head_sha, html_url}'
+
+If `os/`, `launcher/`, `tests/` or the `Makefile` changed since its commit, or there is none, ask the user to do a
+trial first: Actions > Release > Run workflow, on `main`. It builds and tests, and publishes nothing.
 
 ## 2. Choose the version
 
@@ -38,7 +43,7 @@ marked as a pre-release on GitHub.
 
 ## 3. Write the notes
 
-Write them to `build/release/notes.md` (`build/` is ignored by git; step 4 commits them). Say what changed for the people using it, in the
+Write them to `docs/releases/vX.Y.Z.md`, on a new branch from `origin/main`. Say what changed for the people using it, in the
 plain style of the README, not as a list of commits. For the first release, describe what it is.
 End with:
 
@@ -48,26 +53,26 @@ End with:
 - That Snes9x, Genesis Plus GX and PicoDrive are included and may not be used commercially, so the image
   may be shared for free but not sold.
 
-Show the user the version, the commit and the notes, and ask for a go-ahead for publishing. Tagging publishes
-the release without asking again, and people may download it at once. Skip the question only if they already approved exactly this.
+## 4. Open the pull request
 
-## 4. Commit the notes and tag
+Commit only the notes, push the branch and open a pull request to `main` called "Release vX.Y.Z". Put in it the
+commit of `main` it is based on, what is in the release, and this warning: **merging publishes the release**,
+without asking again, and people may download it at once.
 
-    .claude/skills/release/release.sh tag vX.Y.Z build/release/notes.md
+Show the user the version, the commit and the notes with the link. Merging is their go-ahead, so leave it to them.
+What gets released is `main` right after the merge. If something else is merged first, update the notes.
 
-It commits the notes to `main` as `docs/releases/vX.Y.Z.md`, tags that commit and pushes both together. It
-works in a checkout of its own, so uncommitted work stays as it is. If `main` moved since step 2, the push
-is refused and nothing has happened: look at what is new, and ask again if it changes the release.
+## 5. Check that it was published
 
-## 5. Watch it being published
+After the merge the build can take an hour. Check back then rather than waiting:
 
-    gh run list --workflow release.yml
-    gh run watch <run id> --exit-status
+    gh api 'repos/{owner}/{repo}/actions/runs?per_page=5' --jq '.workflow_runs[] | {id, name, head_branch, status, conclusion, html_url}'
+    gh api repos/{owner}/{repo}/releases/tags/vX.Y.Z --jq '{html_url, prerelease, assets: [.assets[].name]}'
 
-Run the second one in the background; it can take an hour. Nothing is published unless the image builds,
-carries the version and passes the QEMU test. If it fails:
+Nothing is published unless the image builds, carries the version and passes the QEMU test. If it fails:
 
-- because of the network or GitHub: `gh run rerun <run id> --failed`.
+- because of the network or GitHub: have the failed jobs run again. If the tag is there but no Release run, start
+  Release by hand on the tag instead of on `main`; that publishes.
 - because of the code: fix it on `main` and release the next version. Never move or reuse a tag that is on
   GitHub, and don't work around a failed check.
 

@@ -1,0 +1,46 @@
+# When release notes reach main, tags main with their version and starts the Release workflow for it.
+# This lets a Claude Code cloud session prepare a release: it can open a pull request, but not push a tag.
+name: Tag
+
+on:
+  push:
+    branches: [main]
+    paths: ['docs/releases/v*.md']
+
+permissions: {}
+
+concurrency: tag
+
+jobs:
+  tag:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write   # push the tag
+      actions: write    # start the Release workflow
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GIT_AUTHOR_NAME: github-actions[bot]
+      GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+      GIT_COMMITTER_NAME: github-actions[bot]
+      GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - name: Tag the version that has notes but no tag
+        run: |
+          new=()
+          for notes in docs/releases/v*.md; do
+            tag=$(basename "$notes" .md)
+            git rev-parse -q --verify "refs/tags/$tag" >/dev/null || new+=("$tag")
+          done
+          case ${#new[@]} in
+            0) echo "Every version with notes is tagged already."; exit ;;
+            1) ;;
+            *) echo "::error::More than one version has notes but no tag: ${new[*]}"; exit 1 ;;
+          esac
+          tag=${new[0]}
+          .claude/skills/release/release.sh tag "$tag" "docs/releases/$tag.md"
+          # A tag pushed by a workflow doesn't start other workflows, so this one is started by name.
+          gh workflow run release.yml --ref "$tag"
