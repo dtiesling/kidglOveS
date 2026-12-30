@@ -1,0 +1,99 @@
+# Builds, tests and publishes a release of main with .claude/skills/release/release.sh.
+# Start it by hand: Actions > Release > Run workflow. See .claude/skills/release/SKILL.md.
+name: Release
+run-name: Release ${{ inputs.version }}${{ !inputs.publish && ' (build only)' || '' }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version, like v1.2.3 or v1.2.3-rc.1
+        required: true
+        type: string
+      publish:
+        description: Publish it. Needs docs/releases/<version>.md on main
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency: release
+
+env:
+  TAG: ${{ inputs.version }}
+  GIT_AUTHOR_NAME: github-actions[bot]
+  GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+  GIT_COMMITTER_NAME: github-actions[bot]
+  GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+
+jobs:
+  # Runs a lot of other people's code, so it can't write to the repository.
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    permissions:
+      contents: read
+    outputs:
+      commit: ${{ steps.build.outputs.commit }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check that there are notes
+        if: inputs.publish
+        run: test -s "docs/releases/$TAG.md" || { echo "::error::docs/releases/$TAG.md is missing or empty"; exit 1; }
+      - name: Install the build tools and QEMU
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y --no-install-recommends bc bison build-essential cpio \
+            device-tree-compiler dosfstools file flex ipxe-qemu libncurses-dev libssl-dev lz4 mtools \
+            python3 qemu-system-arm qemu-system-data rsync unzip wget xz-utils
+          qemu-system-aarch64 --version   # without it release.sh would only warn and not test
+      - name: Build and test
+        id: build
+        env:
+          KG_SHOTS: ${{ runner.temp }}/qemu
+        run: |
+          mkdir -p "$KG_SHOTS"
+          .claude/skills/release/release.sh build "$TAG"
+          echo "commit=$(git rev-parse "$TAG^{commit}")" >> "$GITHUB_OUTPUT"
+      - name: Keep the pictures and logs from QEMU
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: qemu
+          path: ${{ runner.temp }}/qemu
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v6
+        with:
+          name: image
+          path: build/release/${{ inputs.version }}
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    if: inputs.publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      COMMIT: ${{ needs.build.outputs.commit }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v7
+        with:
+          name: image
+          path: build/release/${{ inputs.version }}
+      - name: Publish
+        run: |
+          # Tag the commit that was built; main may have moved since. When this job is run again
+          # after the tag was pushed, the tag is already here.
+          git rev-parse -q --verify "refs/tags/$TAG" >/dev/null || git tag -a "$TAG" -m "kidglOveS $TAG" "$COMMIT"
+          [ "$(git rev-parse "$TAG^{commit}")" = "$COMMIT" ] || { echo "::error::$TAG is not the commit that was built"; exit 1; }
+          .claude/skills/release/release.sh publish "$TAG" "docs/releases/$TAG.md"

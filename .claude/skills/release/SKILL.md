@@ -17,6 +17,9 @@ A release is always what is on `origin/main`, never the working tree. The script
 
 If something is missing, say so now rather than an hour in.
 
+A Claude Code cloud session can build but not publish: it may only push branches, not tags. Say so
+at the start and release [on GitHub](#on-github) instead.
+
 ## 2. Choose the version
 
     git fetch origin main --tags
@@ -69,3 +72,17 @@ was pushed but the release failed, run the same command again. Never move or reu
 if a release turns out to be bad, make a new patch release.
 
 Finish with the link to the release, and whether the image was tested.
+
+## On GitHub
+
+The Release workflow (`.github/workflows/release.yml`) runs the same script for steps 4 and 5 on
+GitHub, so it needs no Linux computer:
+
+1. Do steps 1 to 3, but put the notes in `docs/releases/vX.Y.Z.md` and get them onto `main` with a
+   pull request.
+2. The user opens Actions > Release > Run workflow, leaves the branch on `main`, enters the version and
+   ticks **Publish it**. Without the tick it only builds and tests, and needs no notes; the image is then
+   attached to the run.
+
+It releases what is on `main` at that moment, and publishes nothing if the build or the QEMU test fails.
+If only the publish job failed, use "Re-run failed jobs".
