@@ -1,0 +1,84 @@
+# Builds, tests and publishes a version when its tag is pushed; see .claude/skills/release/SKILL.md.
+# Started by hand (Actions > Release > Run workflow), it builds and tests but publishes nothing.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency: release-${{ github.ref }}
+
+env:
+  TAG: ${{ github.event_name == 'push' && github.ref_name || 'v0.0.0-trial' }}
+
+jobs:
+  # Runs a lot of other people's code, so it can't write to the repository.
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check the tag and its notes
+        if: github.event_name == 'push'
+        run: |
+          # checkout can leave a plain tag behind, without the message that 'git describe' looks for
+          git fetch --force origin "refs/tags/$TAG:refs/tags/$TAG"
+          git merge-base --is-ancestor "$TAG^{commit}" origin/main || { echo "::error::$TAG is not on main"; exit 1; }
+          test -s "docs/releases/$TAG.md" || { echo "::error::docs/releases/$TAG.md is missing or empty"; exit 1; }
+      - name: Make a tag for the trial, only on this runner
+        if: github.event_name != 'push'
+        run: git -c user.name=trial -c user.email=trial@localhost tag -a "$TAG" -m trial
+      - name: Install the build tools and QEMU
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y --no-install-recommends bc bison build-essential cpio \
+            device-tree-compiler dosfstools file flex ipxe-qemu libncurses-dev libssl-dev lz4 mtools \
+            python3 qemu-system-arm qemu-system-data rsync unzip wget xz-utils
+      - name: Build and test
+        env:
+          KG_SHOTS: ${{ runner.temp }}/qemu
+        run: |
+          mkdir -p "$KG_SHOTS"
+          .claude/skills/release/release.sh build "$TAG"
+      - name: Keep the pictures and logs from QEMU
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: qemu
+          path: ${{ runner.temp }}/qemu
+          if-no-files-found: ignore
+          overwrite: true
+      - uses: actions/upload-artifact@v6
+        with:
+          name: image
+          path: build/release/${{ env.TAG }}
+          if-no-files-found: error
+          overwrite: true
+
+  publish:
+    needs: build
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          name: image
+          path: build/release/${{ env.TAG }}
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: .claude/skills/release/release.sh publish "$TAG"

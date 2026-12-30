@@ -1,21 +1,23 @@
 ---
 name: release
-description: Release a new version of kidglOveS - tag main with a semantic version, build the SD card image and create a GitHub release with the image attached. Use when asked to release, cut or publish a version.
+description: Release a new version of kidglOveS - commit the release notes, tag main with a semantic version, and let GitHub Actions build, test and publish the SD card image. Use when asked to release, cut or publish a version.
 argument-hint: "[major|minor|patch|X.Y.Z]"
 ---
 
 # Release kidglOveS
 
 A release is always what is on `origin/main`, never the working tree. The script
-`.claude/skills/release/release.sh` does the tagging, building and publishing.
+`.claude/skills/release/release.sh` commits the notes and pushes the tag. The tag starts the Release workflow
+(`.github/workflows/release.yml`), which builds the image, tests it in QEMU and publishes it.
 
 ## 1. Check that it can work
 
-- The build needs Linux, the usual Buildroot tools, about an hour and access to
-  buildroot.org and the package sources. Publishing needs `gh` with write access to the repository.
-- `qemu-system-aarch64` should be installed, so that the finished image gets tested.
-
-If something is missing, say so now rather than an hour in.
+- Tagging needs git with write access to `main` and to tags. A Claude Code cloud session doesn't have
+  that: it may only push branches. Do steps 2 and 3 there, then give the user the notes and the command
+  from step 4 to run on their own computer.
+- A tag can't be taken back, so the image should be known to build. If anything under `os/` or `launcher/`
+  changed since the last build that passed, suggest a trial first: Actions > Release > Run workflow, on
+  `main`. It builds and tests, and publishes nothing.
 
 ## 2. Choose the version
 
@@ -36,7 +38,7 @@ marked as a pre-release on GitHub.
 
 ## 3. Write the notes
 
-Write them to `build/release/notes.md` (`build/` is ignored by git). Say what changed for the people using it, in the
+Write them to `build/release/notes.md` (`build/` is ignored by git; step 4 commits them). Say what changed for the people using it, in the
 plain style of the README, not as a list of commits. For the first release, describe what it is.
 End with:
 
@@ -46,26 +48,29 @@ End with:
 - That Snes9x, Genesis Plus GX and PicoDrive are included and may not be used commercially, so the image
   may be shared for free but not sold.
 
-Show the user the version, the commit and the notes, and ask for a go-ahead for publishing. A release is public and
-people may download it at once. Skip the question only if they already approved exactly this.
+Show the user the version, the commit and the notes, and ask for a go-ahead for publishing. Tagging publishes
+the release without asking again, and people may download it at once. Skip the question only if they already approved exactly this.
 
-## 4. Build
+## 4. Commit the notes and tag
 
-    .claude/skills/release/release.sh build vX.Y.Z
+    .claude/skills/release/release.sh tag vX.Y.Z build/release/notes.md
 
-Run it in the background; it takes about an hour. It tags `origin/main` on this computer only, builds from
-a clean checkout, checks that the image carries the version, and tests it in QEMU. If it fails it
-removes the tag again and nothing has been published. Fix the cause on `main` first; don't
-work around a failed check.
+It commits the notes to `main` as `docs/releases/vX.Y.Z.md`, tags that commit and pushes both together. It
+works in a checkout of its own, so uncommitted work stays as it is. If `main` moved since step 2, the push
+is refused and nothing has happened: look at what is new, and ask again if it changes the release.
 
-If it warned that the image was not tested, tell the user and ask before going on.
+## 5. Watch it being published
 
-## 5. Publish
+    gh run list --workflow release.yml
+    gh run watch <run id> --exit-status
 
-    .claude/skills/release/release.sh publish vX.Y.Z build/release/notes.md
+Run the second one in the background; it can take an hour. Nothing is published unless the image builds,
+carries the version and passes the QEMU test. If it fails:
 
-It pushes the tag and creates the release with the image and its SHA-256 checksum. If the tag
-was pushed but the release failed, run the same command again. Never move or reuse a tag that is on GitHub:
-if a release turns out to be bad, make a new patch release.
+- because of the network or GitHub: `gh run rerun <run id> --failed`.
+- because of the code: fix it on `main` and release the next version. Never move or reuse a tag that is on
+  GitHub, and don't work around a failed check.
 
-Finish with the link to the release, and whether the image was tested.
+If a release turns out to be bad, make a new patch release.
+
+Finish with the link to the release, and that the image was tested in QEMU but not on a handheld.
