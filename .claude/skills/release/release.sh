@@ -1,7 +1,9 @@
 #!/bin/bash
-# Builds and publishes a release of kidglOveS. See SKILL.md.
-#   release.sh build   vX.Y.Z               tag origin/main (locally) and build the image from that tag
-#   release.sh publish vX.Y.Z notes.md      push the tag and create the GitHub release with the image
+# Releases kidglOveS. See SKILL.md.
+#   release.sh tag     vX.Y.Z notes.md      commit the notes to main and tag that commit, on GitHub
+# The tag starts .github/workflows/release.yml, which runs the other two:
+#   release.sh build   vX.Y.Z               build the image from the tag and test it in QEMU
+#   release.sh publish vX.Y.Z               create the GitHub release with the image
 set -euo pipefail
 
 die() { echo "release: $*" >&2; exit 1; }
@@ -12,74 +14,84 @@ id='(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)'
 [[ $tag =~ ^v$num\.$num\.$num(-$id(\.$id)*)?$ ]] || die "'$tag' is not a semantic version like v1.2.3 or v1.2.3-rc.1"
 
 root=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
-cd "$root"
 work=$root/build
 src=$work/release/src
 out=$work/release/output
 dist=$work/release/$tag
 image=kidgloves-rg35xxpro.img.gz
+notes=docs/releases/$tag.md
 
-on_github() { # is the tag there already?
-	local refs
+has_tag() { git rev-parse -q --verify "refs/tags/$tag" >/dev/null; }
+
+checkout() { # a clean checkout in $src, whatever the working tree looks like
+	if [ -e "$src" ]; then git worktree remove --force "$src"; fi
+	git worktree prune
+	git worktree add --detach "$src" "$1"
+}
+
+tag() {
+	local file=${1:-} refs
+	[ -s "$file" ] || die "no release notes in '$file'"
+	file=$(realpath "$file")
+	cd "$root"
 	refs=$(git ls-remote origin "refs/tags/$tag") || die "can't reach origin"
-	[ -n "$refs" ]
+	[ -z "$refs" ] || die "$tag is already on GitHub"
+	if has_tag; then die "$tag already exists here but not on GitHub. If it is left over, remove it: git tag -d $tag"; fi
+
+	# origin/main is not fetched again here: if main has moved since the user approved the
+	# release, the push fails and nothing has happened.
+	checkout origin/main
+	trap 'git tag -d "$tag" 2>/dev/null; git worktree remove --force "$src"; echo "release: failed, nothing was pushed" >&2' EXIT
+	mkdir -p "$src/docs/releases"
+	cp "$file" "$src/$notes"
+	git -C "$src" add "$notes"
+	if ! git -C "$src" diff --cached --quiet; then git -C "$src" commit -m "Add the release notes for $tag"; fi
+	# The image gets its version from 'git describe', which only sees annotated tags.
+	git -C "$src" tag -a "$tag" -m "kidglOveS $tag"
+	git -C "$src" push --atomic origin HEAD:refs/heads/main "refs/tags/$tag"
+	trap - EXIT
+	git worktree remove --force "$src"
+	echo "release: $tag is on GitHub, which now builds, tests and publishes it"
 }
 
 build() {
-	git fetch --tags origin
-	git fetch origin main
-	if on_github; then die "$tag is already on GitHub"; fi
-	if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
-		die "$tag already exists here but not on GitHub. If it is left over, remove it: git tag -d $tag"
-	fi
+	cd "$root"
+	has_tag || die "no tag $tag here"
+	[ "$(git cat-file -t "refs/tags/$tag")" = tag ] || die "$tag is not an annotated tag"
+	command -v qemu-system-aarch64 >/dev/null || die "qemu-system-aarch64 is not installed, so the image can't be tested"
 
 	# A clean checkout and an empty output folder: Buildroot does not notice changed patches or
 	# configuration in an old one. The downloads and the Buildroot source are shared with 'make'.
-	if [ -e "$src" ]; then git worktree remove --force "$src"; fi
-	git worktree prune
 	rm -rf "$out" "$dist"
-
-	# The tag comes first because the image gets its version from 'git describe', which only
-	# sees annotated tags. It stays on this computer until 'publish'.
-	git tag -a "$tag" -m "kidglOveS $tag" "$(git rev-parse FETCH_HEAD)"
-	trap 'git tag -d "$tag"; echo "release: failed, nothing was published" >&2' EXIT
-	git worktree add --detach "$src" "$tag"
+	checkout "$tag"
 
 	make -C "$src" WORK="$work" OUT="$out" image
 	version=$(cat "$out/target/etc/kidgloves-version")
 	[ "$version" = "$tag" ] || die "the image says it is version '$version', not $tag"
 	gzip -t "$out/images/$image"
-
-	if command -v qemu-system-aarch64 >/dev/null; then
-		make -C "$src" WORK="$work" OUT="$out" qemu
-	else
-		echo "release: WARNING: qemu-system-aarch64 is not installed, so the image was NOT tested" >&2
-	fi
+	make -C "$src" WORK="$work" OUT="$out" qemu
 
 	mkdir -p "$dist"
 	cp "$out/images/$image" "$dist/"
 	(cd "$dist" && sha256sum "$image" > "$image.sha256")
-	trap - EXIT
 	git worktree remove --force "$src"
-	echo "release: $tag is built, not published yet:"
+	echo "release: $tag is built and tested, not published yet:"
 	ls -lh "$dist"
 }
 
 publish() {
-	local notes=${1:-} flags=()
-	[ -s "$notes" ] || die "no release notes in '$notes'"
-	git rev-parse -q --verify "refs/tags/$tag" >/dev/null || die "no tag $tag here; run 'build' first"
+	local flags=()
+	cd "$root"
+	[ -s "$notes" ] || die "no release notes in $notes"
 	(cd "$dist" && sha256sum -c "$image.sha256") || die "no intact image in $dist; run 'build' first"
 	case $tag in *-*) flags+=(--prerelease) ;; esac
-
-	# Pushing a tag that is there already does nothing, so this can be run again if the next step fails.
-	git push origin "refs/tags/$tag"
 	gh release create "$tag" --verify-tag --title "kidglOveS $tag" --notes-file "$notes" \
 		${flags[@]+"${flags[@]}"} "$dist/$image" "$dist/$image.sha256"
 }
 
 case $cmd in
+	tag) tag "${3:-}" ;;
 	build) build ;;
-	publish) publish "${3:-}" ;;
-	*) die "use 'build' or 'publish'" ;;
+	publish) publish ;;
+	*) die "use 'tag', 'build' or 'publish'" ;;
 esac
