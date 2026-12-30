@@ -189,6 +189,8 @@ def main():
         if a.overlay:
             files = []
             for folder, _, names in os.walk(a.overlay):
+                if folder != a.overlay:     # Linux drops files whose folder is missing
+                    files.append((os.path.relpath(folder, a.overlay), 0o040755, b""))
                 for name in sorted(names):
                     full = os.path.join(folder, name)
                     with open(full, "rb") as f:
