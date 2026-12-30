@@ -2,6 +2,8 @@ KIDGLOVES_VERSION = 0.1.0
 KIDGLOVES_SITE = $(BR2_EXTERNAL_KIDGLOVES_PATH)/../launcher
 KIDGLOVES_SITE_METHOD = local
 KIDGLOVES_DEPENDENCIES = alsa-lib libdrm zlib host-pkgconf
+# For board/rg35xxpro/post-image.sh, which packs the kernel
+KIDGLOVES_DEPENDENCIES += host-lz4
 
 define KIDGLOVES_BUILD_CMDS
 	$(TARGET_MAKE_ENV) $(MAKE) $(TARGET_CONFIGURE_OPTS) -C $(@D) kidgloves

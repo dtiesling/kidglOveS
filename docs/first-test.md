@@ -40,7 +40,8 @@ the wrong disk.** Nothing is shown while it works; Ctrl-T shows progress.
 
 Tick these off:
 
-- [ ] A red mitten and the name kidglOveS appear, then the game 2048, right way up, colours right (orange on pale blue)
+- [ ] Switch off, on again, and time it from pressing the button to the games. `Logs/boot.txt` says when the card was ready and `Logs/launcher.txt` when the games were on screen, both counted from the start of Linux
+- [ ] A red mitten and the name kidglOveS appear (only as long as the card needs), then the game 2048, right way up, colours right (orange on pale blue)
 - [ ] Holding START + SELECT for a second asks you to make a PIN and set the clock
 - [ ] D-pad, A, B, X, Y, START, SELECT, MENU, L1, R1, L2, R2
 - [ ] Left stick moves on the shelf in the right directions

@@ -2,7 +2,9 @@
 #include "plat.h"
 #include "screens.h"
 #include <math.h>
+#include <stdio.h>
 #include <string.h>
+#include <unistd.h>
 
 static float clamp(float v, float lo, float hi) { return v < lo ? lo : v > hi ? hi : v; }
 
@@ -97,24 +99,19 @@ void brand_mitten(float cx, float cy, float h, float tilt, Mood mood)
 /* ---- the name ---- */
 static const char NAME[] = "kidglOveS";
 
-static float bounce(float p) { p = clamp(p, 0, 1) - 1; return 1 + p * p * (2.7f * p + 1.7f); }
-
-/* shown: how many letters have arrived; the next one is on its way up. */
-static void name(int x, int y, int size, int align, bool night, float shown)
+void brand_name(int x, int y, int size, int align, bool night)
 {
     float air = size * 0.03f, all = ui_text_width(NAME, size) + air * 2;    /* air: around the O */
     float pen = align < 0 ? x : align ? x - all : x - all / 2;
     for (int i = 0; NAME[i]; i++) {
         char one[2] = { NAME[i], 0 };
-        float p = shown - i;
-        int lift = (int)((1 - bounce(p / 3)) * size * 0.6f), top, h, wide = ui_text_width(one, size);
-        if (p <= 0) break;
+        int top, h, wide = ui_text_width(one, size);
         if (NAME[i] == 'O') pen += air;
         if (NAME[i] != 'O')
-            ui_text((int)(pen + 0.5f), y + lift, one, size, NAME[i] == 'S' ? night ? 0xff7a75 : C_MITTEN : night ? C_WHITE : C_INK, -1, 0);
+            ui_text((int)(pen + 0.5f), y, one, size, NAME[i] == 'S' ? night ? 0xff7a75 : C_MITTEN : night ? C_WHITE : C_INK, -1, 0);
         else {                                                           /* the O looks at you */
             ui_letter('O', size, &top, &h);
-            float r = h / 2.f, cx = pen + wide / 2.f, cy = y + lift + top + r;
+            float r = h / 2.f, cx = pen + wide / 2.f, cy = y + top + r;
             for (int py = cy - r - 1; py <= cy + r + 1; py++)
                 for (int px = cx - r - 1; px <= cx + r + 1; px++) {
                     float dx = px + 0.5f - cx, dy = py + 0.5f - cy;
@@ -126,18 +123,21 @@ static void name(int x, int y, int size, int align, bool night, float shown)
     }
 }
 
-void brand_name(int x, int y, int size, int align, bool night) { name(x, y, size, align, night, 99); }
-
-void brand_hello(void)
+void brand_hello(const char *until)
 {
-    for (long long start = plat_ms();;) {
-        int t = plat_ms() - start;
-        if (t > 1700 || plat_poll()) return;
-        float up = bounce(t / 450.f), wave = t > 450 && t < 1350 ? sinf((t - 450) * 0.01396f) * 0.2f : 0;
-        brand_backdrop(false);
-        brand_mitten(W / 2 + 6, 180 + (1 - up) * 420, 210, wave, HAPPY);
-        name(W / 2, 306, 92, 0, false, t < 400 ? 0 : (t - 400) / 45.f);
+    enum { LONGEST = 120000 };             /* a first start formats the card */
+    static Px still[W * H];
+    long long start = plat_ms();
+    for (bool first = true; access(until, F_OK) && plat_ms() - start < LONGEST; first = false) {
+        if (first) {
+            brand_backdrop(false);
+            brand_name(W / 2, 306, 92, 0, false);
+            memcpy(still, fb, sizeof fb);
+        } else memcpy(fb, still, sizeof fb);
+        brand_mitten(W / 2 + 6, 180, 210, sinf((plat_ms() - start) * 0.009f) * 0.17f, HAPPY);
         plat_present(true);
+        if (first) printf("hello after %lld ms\n", plat_ms());
+        plat_poll();
         plat_sleep(4);
     }
 }

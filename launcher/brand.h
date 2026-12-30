@@ -9,6 +9,6 @@ void brand_backdrop(bool night);
 void brand_mitten(float cx, float cy, float h, float tilt, Mood mood);
 /* The name. y is the top of the text, align as for ui_text. */
 void brand_name(int x, int y, int size, int align, bool night);
-/* On switching on. Any button skips it. */
-void brand_hello(void);
+/* Says hello, waving, for as long as the file is not there: never a moment longer than the card needs. */
+void brand_hello(const char *until);
 #endif

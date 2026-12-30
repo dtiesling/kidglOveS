@@ -134,27 +134,38 @@ static int goodbye(const char *why)
     return 0;
 }
 
+/* What the start-up script wrote into the file we waited for. */
+static bool card_trouble(const char *ready)
+{
+    char s[8] = "";
+    FILE *f = ready ? fopen(ready, "r") : NULL;
+    if (f) { fgets(s, sizeof s, f); fclose(f); }
+    return !strncmp(s, "trouble", 7);
+}
+
 /* Exit status 0 asks the system to power off; anything else restarts us. */
 int main(int argc, char **argv)
 {
     setvbuf(stdout, NULL, _IOLBF, 0);
     const char *font = getenv("KG_FONT");
     if (!ui_init(font ? font : "/usr/share/kidgloves/Fredoka.ttf")) { printf("no font\n"); return 1; }
-    store_init(argc > 1 ? argv[1] : "/games");
+    /* The screen comes before the card: on switching on, the card is still being made ready. */
     if (!plat_init()) return 1;
+    plat_screen(true);
+    const char *ready = getenv("KG_READY");
+    if (ready) brand_hello(ready);
+    store_init(argc > 1 ? argv[1] : "/games");
     plat_clock_not_before(state.last_seen);
     plat_brightness(settings.brightness);
-    plat_screen(true);
-    if (getenv("KG_CARD_TROUBLE")) {
+    if (card_trouble(ready)) {
         screen_message("The card needs help", "Grown-ups: check it on a computer. Nothing will be saved.", SAD);
         show_for(8000);
     }
-    if (!getenv("KG_NO_HELLO")) brand_hello();
     shelf_build();
 
     int at = 0, scroll = 0, scroll_from = 0, scroll_to = 0, combo = 0, held_dir = 0, last_batt = -1;
     long long quiet_since = plat_ms(), moved = -GLIDE, volume_until = 0, next_look = 0;
-    bool redraw = true, asked_time_up = false, last_charging = false;
+    bool redraw = true, first = true, asked_time_up = false, last_charging = false;
     for (;;) {
         Now n;
         StopReason why;
@@ -240,6 +251,8 @@ int main(int argc, char **argv)
             else draw_shelf(at, scroll, t);
             if (volume_until) screen_volume(state.volume);
             plat_present(true);
+            if (first) printf("shelf after %lld ms\n", plat_ms());      /* since the kernel started */
+            first = false;
             redraw = gliding;
         }
         plat_sleep(12);

@@ -17,10 +17,9 @@ class Card:
         self.name, self.dir = name, Path(tempfile.mkdtemp(prefix="kg-"))
         if roms: make_roms_into(self.dir / "Games")
         if ini: (self.dir / "settings.ini").write_text(ini)
-    def run(self, script, now=NOON, hello=False, **env):
+    def run(self, script, now=NOON, **env):
         s = self.dir / "script"
         s.write_text(script.replace("shot ", f"shot {self.dir}/") + "\nend\n")
-        if not hello: env["KG_NO_HELLO"] = "1"
         e = dict(os.environ, KG_SCRIPT=str(s), KG_FONT=str(HERE / "../assets/Fredoka.ttf"), KG_CORES=CORES,
                  KG_NOW=str(now), ASAN_OPTIONS="detect_leaks=0", UBSAN_OPTIONS="halt_on_error=0", **env)
         r = subprocess.run([str(HERE / "../kidgloves-test"), str(self.dir)], env=e, text=True, errors="replace",
@@ -79,13 +78,36 @@ def first_run():
     return c
 
 def hello():
-    """The mitten says hello on switching on, not for long, and any button skips it."""
+    """The mitten waves while the card is made ready, and not a moment longer."""
+    red, shelf = (0xef, 0x53, 0x50), (0xf0, 0xa5, 0x3a)
     c = Card("hello", roms=False)
-    c.run("wait 50\nshot hello.ppm\nwait 90\nshot shelf.ppm", hello=True)
-    assert near(c.pixel("hello.ppm", 320, 110), (0xef, 0x53, 0x50)), "no mitten"
-    assert near(c.pixel("shelf.ppm", 40, 150), (0xf0, 0xa5, 0x3a)), "still not at the games"
-    c.run("wait 5\npress B\nwait 5\nshot skipped.ppm", hello=True)
-    assert c.pixel("skipped.ppm", 40, 150) == c.pixel("shelf.ppm", 40, 150), "a button does not skip it"
+    ready = c.dir / "card-ready"
+    c.run("wait 50\nshot hello.ppm", KG_READY=str(ready))
+    assert near(c.pixel("hello.ppm", 320, 110), red), "no mitten"
+    assert not (c.dir / "Saves").exists(), "the card was used before it was ready"
+    ready.write_text("ok\n")
+    c.run("wait 1\nshot shelf.ppm\nwait 3\nshot shelf.ppm", KG_READY=str(ready))
+    assert near(c.pixel("shelf.ppm", 40, 150), shelf), "still not at the games"
+    ready.write_text("trouble\n")
+    c.run("wait 5\nshot trouble.ppm\nwait 700\nshot after.ppm", KG_READY=str(ready))
+    assert near(c.pixel("trouble.ppm", 320, 90), red), "nothing about the trouble with the card"
+    assert near(c.pixel("after.ppm", 40, 150), shelf), "the games do not come after it"
+    return c
+
+def kept_covers():
+    """A cover is unpacked once. A changed picture counts."""
+    c = Card("covers", roms=False)
+    png(c.dir / "Games/2048.png", (0, 0, 255), 50, 70)
+    look = lambda: (c.run("wait 5\nshot shelf.ppm"), c.pixel("shelf.ppm", 116, 200))[1]
+    first = look()
+    assert near(first, (0, 0, 255)) and "builtin~2048.tile" in c.saves(), c.saves()
+    tile = c.dir / "Saves/builtin~2048.tile"
+    d = bytearray(tile.read_bytes()); d[-180 * 252 * 3:] = bytes((9, 99, 9)) * (180 * 252); tile.write_bytes(d)
+    assert look() == (9, 99, 9), "the kept cover is not used"
+    png(c.dir / "Games/2048.png", (255, 0, 0), 60, 84)
+    assert near(look(), (255, 0, 0)), "a new picture does not show"
+    tile.write_bytes(b"cut off")
+    assert near(look(), (255, 0, 0)), "a damaged one is in the way"
     return c
 
 def saves_and_resume():
@@ -260,7 +282,7 @@ GAMES = {"Colour Hop.gbc": (0, 255, 0), "Forest Walk (Demo).gb": None, "Ice Slid
 CORE = {"gb": "gambatte", "gbc": "gambatte", "zip": "gambatte", "nes": "fceumm", "gba": "mgba", "sfc": "snes9x"}
 
 def main():
-    tests = [first_run, hello, saves_and_resume, pulled_battery, daily_limit, bedtime, wrong_pin, parent_settings, pictures, long_names, broken_games,
+    tests = [first_run, hello, kept_covers, saves_and_resume, pulled_battery, daily_limit, bedtime, wrong_pin, parent_settings, pictures, long_names, broken_games,
              crash_on_resume, interrupted_save, nap_and_power, empty_battery]
     skipped = []
     for n, col in GAMES.items():

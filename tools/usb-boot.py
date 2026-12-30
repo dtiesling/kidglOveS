@@ -36,8 +36,8 @@ def boot_script(text):
     return header(binascii.crc32(header(0))) + data
 
 
-# The image's own inittab with one more program.
-INIT = """::sysinit:/usr/lib/kidgloves/boot
+# The image's own inittab with one more program. Older images do everything in "boot".
+INIT = """%s
 ::once:/usr/lib/kidgloves/%s
 ::respawn:/usr/lib/kidgloves/session
 ::ctrlaltdel:/sbin/reboot
@@ -81,6 +81,18 @@ done
 devmem 0x030090b0 32 0x14af
 reboot -f
 """
+
+
+# How packed files start, and what unpacks them here
+PACKED = {b"\x1f\x8b": "gzip", b"\x28\xb5\x2f\xfd": "zstd", b"\x04\x22\x4d\x18": "lz4", b"\x02\x21\x4c\x18": "lz4"}
+
+
+def unpacked(data):
+    for start, tool in PACKED.items():
+        if data.startswith(start):
+            tool = shutil.which(tool) or sys.exit(f"{tool} is missing: brew install {tool}")
+            return subprocess.run([tool, "-dc"], input=data, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, check=True).stdout
+    return data
 
 
 def cpio(files):
@@ -134,7 +146,7 @@ def fetch_log(fel, log_at, where, work):
 
 
 def unpack(image, work):
-    """Bootloader and the files of the KGBOOT partition."""
+    """Bootloader and the files of the KGBOOT partition, whatever they are called there."""
     with open(image, "rb") as f:
         packed = f.read(2) == b"\x1f\x8b"
     with (gzip.open if packed else open)(image, "rb") as f:
@@ -151,8 +163,12 @@ def unpack(image, work):
     subprocess.run(["hdiutil", "attach", "-quiet", "-readonly", "-nobrowse", "-mountpoint", mnt,
                     "-imagekey", "diskimage-class=CRawDiskImage", fat], check=True)
     try:
-        for name in ("Image", "rg35xxpro.dtb", "system.gz", "extlinux/extlinux.conf"):
-            shutil.copyfile(os.path.join(mnt, name), os.path.join(work, os.path.basename(name)))
+        shutil.copyfile(os.path.join(mnt, "extlinux/extlinux.conf"), os.path.join(work, "extlinux.conf"))
+        with open(os.path.join(work, "extlinux.conf")) as f:
+            text = f.read()
+        for key, name in (("KERNEL", "Image"), ("FDT", "rg35xxpro.dtb"), ("INITRD", "system")):
+            there = re.search(rf"^\s*{key}\s+/(\S+)", text, re.M).group(1)
+            shutil.copyfile(os.path.join(mnt, there), os.path.join(work, name))
     finally:
         subprocess.run(["hdiutil", "detach", "-quiet", mnt], check=True)
     return loader
@@ -183,8 +199,12 @@ def main():
         if a.log:
             a.append += " " + LOG_ARGS
         name, text = ("usb-log", LOG_SCRIPT) if a.log else ("usb-return", RETURN_SCRIPT)
-        with open(path("system.gz"), "ab") as f:
-            f.write(cpio([("etc/inittab", 0o100644, (INIT % name).encode()),
+        with open(path("system"), "rb") as f:
+            system = unpacked(f.read())
+        early = "::sysinit:/usr/lib/kidgloves/" + \
+                ("early\n::once:/usr/lib/kidgloves/boot" if b"usr/lib/kidgloves/early\0" in system else "boot")
+        with open(path("system"), "ab") as f:
+            f.write(cpio([("etc/inittab", 0o100644, (INIT % (early, name)).encode()),
                           ("usr/lib/kidgloves/" + name, 0o100755, text.encode())]))
         if a.overlay:
             files = []
@@ -196,16 +216,20 @@ def main():
                     with open(full, "rb") as f:
                         files.append((os.path.relpath(full, a.overlay),
                                       0o100755 if os.access(full, os.X_OK) else 0o100644, f.read()))
-            with open(path("system.gz"), "ab") as f:
+            with open(path("system"), "ab") as f:
                 f.write(cpio(files))
         with open(path("extlinux.conf")) as f:
             args = re.search(r"^\s*APPEND\s+(.*)$", f.read(), re.M).group(1)
         # Kernel memory from its own header: it needs more than the size of the file.
         with open(path("Image"), "rb") as f:
-            need = struct.unpack_from("<Q", f.read(64), 16)[0]
+            kernel = unpacked(f.read())
+        if a.bootloader:                    # the image's own unpacks it, this one may not
+            with open(path("Image"), "wb") as f:
+                f.write(kernel)
+        need = struct.unpack_from("<Q", kernel, 16)[0]
         if KERNEL + need > FDT or os.path.getsize(path("rg35xxpro.dtb")) > SCRIPT - FDT:
             sys.exit("the kernel or device tree is too big for its place in memory")
-        size = os.path.getsize(path("system.gz"))
+        size = os.path.getsize(path("system"))
         marks = "".join(f"mw.l {MARKS + 4 * n:#x} {v:#x}\n" for n, v in
                         ((0, 0x21), (1, 0), (2, 0), (6, a.log_at), (7, 2)))
         with open(path("boot.scr"), "wb") as f:
@@ -213,9 +237,9 @@ def main():
                                 f"booti {KERNEL:#x} {RAMDISK:#x}:{size:#x} {FDT:#x}\n"))
         cmd = [fel or "sunxi-fel", "-v", "-p", "uboot", a.bootloader or loader,
                "write", hex(KERNEL), path("Image"), "write", hex(FDT), path("rg35xxpro.dtb"),
-               "write", hex(RAMDISK), path("system.gz"), "write", hex(SCRIPT), path("boot.scr")]
+               "write", hex(RAMDISK), path("system"), "write", hex(SCRIPT), path("boot.scr")]
         if a.dry_run:
-            for name in ("Image", "rg35xxpro.dtb", "system.gz", "boot.scr"):
+            for name in ("Image", "rg35xxpro.dtb", "system", "boot.scr"):
                 print(f"{os.path.getsize(path(name)):>10}  {name}")
             print(open(path("boot.scr"), "rb").read()[72:].decode() + " ".join(cmd))
             return

@@ -535,6 +535,45 @@ static Image fit(Image im, int w, int h)
     return im;
 }
 
+/* Unpacking a big cover takes the handheld a good part of a second, so the finished tile is kept
+ * next to the saves. It counts only for the very same file, size and date. */
+typedef struct { char what[8]; int w, h; long long size, changed; unsigned file; int spare; } TileHead;
+
+static Image cover(const Game *g, const char *file, int w, int h)
+{
+    TileHead want = { .what = "kgtile1", .w = w, .h = h };
+    char p[512];
+    struct stat st;
+    size_t n, all = sizeof want + (size_t)w * h * 3;
+    if (stat(file, &st)) return (Image){0};
+    want.size = st.st_size;
+    want.changed = st.st_mtime;
+    want.file = 2166136261u;
+    for (const char *c = file; *c; c++) want.file = (want.file ^ (unsigned char)*c) * 16777619u;
+
+    save_path(g, "tile", p);
+    unsigned char *d = file_read(p, &n, all);
+    if (d && n == all && !memcmp(d, &want, sizeof want)) {
+        Image im = { w, h, malloc((size_t)w * h * sizeof(Px)) };
+        unsigned char *c = d + sizeof want;
+        for (int i = 0; im.px && i < w * h; i++, c += 3) im.px[i] = (Px)c[0] << 16 | c[1] << 8 | c[2];
+        free(d);
+        return im.px ? im : (Image){0};
+    }
+    free(d);
+
+    Image im = ui_load_image(file);
+    if (im.px) im = fit(im, w, h);
+    if (im.px && (d = malloc(all))) {
+        unsigned char *c = d + sizeof want;
+        memcpy(d, &want, sizeof want);
+        for (int i = 0; i < w * h; i++, c += 3) { c[0] = im.px[i] >> 16; c[1] = im.px[i] >> 8; c[2] = im.px[i]; }
+        file_save_plain(p, d, all);
+        free(d);
+    }
+    return im;
+}
+
 Image game_picture(const Game *g, int w, int h)
 {
     static const char *ext[] = { "png", "jpg", "jpeg", "PNG", "JPG" };
@@ -546,8 +585,8 @@ Image game_picture(const Game *g, int w, int h)
         if (!dot || dot < strrchr(p, '/')) break;
         snprintf(dot + 1, p + sizeof p - dot - 1, "%s", ext[i]);
         if (access(p, R_OK)) continue;
-        Image im = ui_load_image(p);
-        if (im.px) return fit(im, w, h);
+        Image im = cover(g, p, w, h);
+        if (im.px) return im;
     }
     for (int i = 0; i < npics; i++) {
         const char *file = strrchr(pics[i], '/');
@@ -555,8 +594,8 @@ Image game_picture(const Game *g, int w, int h)
         pretty_name(file ? file + 1 : pics[i], name, sizeof name);
         if (!same_name(name, g->name)) continue;
         snprintf(p, sizeof p, "%s/Games/%s", root, pics[i]);
-        Image im = ui_load_image(p);
-        if (im.px) return fit(im, w, h);
+        Image im = cover(g, p, w, h);
+        if (im.px) return im;
     }
     save_path(g, "pic", p);
     uint16_t *s = (uint16_t *)file_read(p, &n, 1 << 20);

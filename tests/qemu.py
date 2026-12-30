@@ -20,7 +20,7 @@ class VM:
         sock = WORK / f"{name}.qmp"
         self.p = subprocess.Popen(["qemu-system-aarch64", "-M", "virt", "-cpu", "cortex-a53", "-smp", "4", "-m", "1G",
             "-display", "none", "-serial", "stdio", "-monitor", "none", "-qmp", f"unix:{sock},server=on,wait=off",
-            "-kernel", str(IMAGES / "Image"), "-initrd", str(IMAGES / "system.gz"),
+            "-kernel", str(IMAGES / "Image"), "-initrd", str(IMAGES / "system.zst"),
             "-append", "console=ttyAMA0 loglevel=4 vt.global_cursor_default=0 panic=-1", "-no-reboot",
             "-global", "virtio-mmio.force-legacy=false",
             "-drive", f"if=none,id=card,format=raw,file={CARD}", "-device", "virtio-blk-device,drive=card",

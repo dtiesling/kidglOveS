@@ -130,13 +130,13 @@ static bool screen_open(void)
 {
     scr = mmap(NULL, sizeof *scr, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0);
     if (scr == MAP_FAILED) return false;
-    for (int tries = 0; tries < 50; tries++) {
+    for (int tries = 0; tries < 500; tries++) {
         for (int i = 0; i < 4; i++) {
             char p[32];
             snprintf(p, sizeof p, "/dev/dri/card%d", i);
             if (access(p, F_OK) == 0 && screen_open_card(p)) return true;
         }
-        plat_sleep(100);
+        plat_sleep(10);
     }
     return false;
 }
@@ -286,7 +286,10 @@ unsigned plat_poll(void)
 {
     static long long next_scan;
     unsigned before = keys_held, tapped = 0;
-    if (plat_ms() >= next_scan) { scan_devices(); next_scan = plat_ms() + 2000; }
+    if (plat_ms() >= next_scan) {      /* often at first: the buttons may still be on their way */
+        scan_devices();
+        next_scan = plat_ms() + (plat_ms() < 20000 ? 150 : 2000);
+    }
     keys_held = 0;
     for (int i = 0; i < ndev; i++) {
         struct input_event e;

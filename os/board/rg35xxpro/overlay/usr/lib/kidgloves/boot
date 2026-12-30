@@ -1,22 +1,26 @@
 #!/bin/sh
-# Runs once at start-up. The system itself lives in memory; the card holds only
-# the files it was started from and the partition with games and saves.
+# Runs once at start-up, next to the launcher, which waits for /tmp/card-ready. The system
+# itself lives in memory; the card holds only the files it was started from and the partition
+# with games and saves.
 exec >/tmp/boot.log 2>&1 </dev/null
-mount -t proc proc /proc 2>/dev/null
-mount -t sysfs sysfs /sys 2>/dev/null
-mount -t tmpfs tmpfs /tmp && exec >/tmp/boot.log 2>&1
-mkdir -p /run /dev/shm
-echo "kidglOveS $(cat /etc/kidgloves-version)"
+stamp() { read up rest < /proc/uptime; echo "$up s: $*"; }
+stamp "kidglOveS $(cat /etc/kidgloves-version)"
 
-modprobe rocknix-singleadc-joypad &
+# Whatever happens below, the launcher must not wait for ever.
+state=ok
+ready() { [ -e /tmp/card-ready ] || { echo $state > /tmp/card-ready.new; mv /tmp/card-ready.new /tmp/card-ready; }; }
+trap ready EXIT
+trouble() { stamp "TROUBLE: $*"; state=trouble; mount -t tmpfs tmpfs /games; }
 
 # The card we were started from, by label: a second card is never touched.
 boot=
-for try in $(seq 100); do
+for try in $(seq 300); do
 	boot=$(blkid -L KGBOOT) && break
-	sleep 0.1
+	sleep 0.03
 done
-trouble() { echo "TROUBLE: $*"; touch /tmp/card-trouble; mount -t tmpfs tmpfs /games; }
+stamp "card found: $boot"
+
+byte() { dd if="$1" bs=1 skip="$2" count=1 2>/dev/null | hexdump -e '1/1 "%d"'; }
 
 setup_card() {
 	[ -n "$boot" ] || { trouble "no KGBOOT partition"; return; }
@@ -25,21 +29,26 @@ setup_card() {
 		*1)  disk=${boot%1};  games=${disk}2 ;;
 		*)   trouble "odd boot partition $boot"; return ;;
 	esac
-	echo "card $disk, $(cat /sys/class/block/${disk##*/}/size) sectors"
+	# What the second partition is for, from the table itself: 0 = there is none yet. Its
+	# device file is no sign, it can show up a moment after that of the first.
+	type=$(byte "$disk" 466)
+	echo "card $disk, $(cat /sys/class/block/${disk##*/}/size) sectors, games partition type $type"
+	[ -n "$type" ] || { trouble "can't read the partition table"; return; }
 
 	# First start: use the rest of the card for games. The partition is marked
 	# "Linux" (83) until it has been formatted, so an interrupted first start is
 	# finished next time, and one that was ever finished is never formatted again.
-	if [ ! -b "$games" ]; then
+	if [ "$type" = 0 ]; then
 		echo "first start: making the games partition"
 		# Say where: left to itself sfdisk picks the small gap before the system.
 		sys=/sys/class/block/${boot##*/}
 		start=$(($(cat $sys/start) + $(cat $sys/size)))
 		echo "start=$start, type=83" | sfdisk --append --no-reread "$disk" || { trouble "sfdisk"; return; }
 		blockdev --rereadpt "$disk"
-		for try in $(seq 50); do [ -b "$games" ] && break; sleep 0.1; done
+		type=131
 	fi
-	if [ "$(sfdisk --part-type "$disk" 2)" = 83 ]; then
+	for try in $(seq 250); do [ -b "$games" ] && break; sleep 0.02; done
+	if [ "$type" = 131 ]; then		# 83 in hexadecimal
 		mkfs.fat -F 32 -n KIDGLOVES "$games" || { trouble "mkfs"; return; }
 		sync
 		sfdisk --no-reread --part-type "$disk" 2 c || { trouble "part-type"; return; }
@@ -47,7 +56,7 @@ setup_card() {
 	fi
 
 	# Only check the card if it was not put away properly (FAT "dirty" bit).
-	if [ "$(dd if="$games" bs=1 skip=65 count=1 2>/dev/null | hexdump -e '1/1 "%d"')" != 0 ]; then
+	if [ "$(byte "$games" 65)" != 0 ]; then
 		echo "checking the card"
 		fsck.fat -a -w "$games"
 		salvaged=1
@@ -59,13 +68,17 @@ setup_card() {
 	[ -e "/games/READ ME.txt" ] || cp /usr/share/kidgloves/readme.txt "/games/READ ME.txt"
 }
 setup_card
+stamp "card ready"
+ready
 
-# Logs go to the card, since nobody has a serial cable.
+# Logs go to the card, since nobody has a serial cable. Not before the games are on screen:
+# the launcher needs the card now.
 if cd /games/Logs 2>/dev/null; then
 	mv -f boot.txt boot-previous.txt 2>/dev/null
 	mv -f launcher.txt launcher-previous.txt 2>/dev/null
-	{ cat /tmp/boot.log; dmesg; } > boot.txt; sync
 	cd /
+	sleep 3
+	{ cat /tmp/boot.log; dmesg; } > /games/Logs/boot.txt; sync
 	/usr/lib/kidgloves/late-log </dev/null &
 fi
 exit 0
