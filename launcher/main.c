@@ -198,7 +198,7 @@ int main(int argc, char **argv)
     plat_screen(true);
     const char *ready = getenv("KG_READY");
     if (ready) brand_hello(ready);
-    store_init(argc > 1 ? argv[1] : "/games");
+    store_init(argc > 1 ? argv[1] : "/games", argc > 2 ? argv[2] : NULL);
     plat_clock_not_before(state.last_seen);
     plat_brightness(settings.brightness);
     if (card_trouble(ready)) {

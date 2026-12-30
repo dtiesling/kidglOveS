@@ -49,6 +49,8 @@ Tick these off:
 - [ ] A Game Boy and a Super Nintendo game run smoothly, with clean sound
 - [ ] So do the ones that ask the most of the processor: PlayStation, 32X, Mega CD, Neo Geo and Virtual Boy
 - [ ] A PlayStation game saves, goes on after MENU, and changes discs with SELECT + L2 + R2
+- [ ] With a second card in TF2 that has games in some folder (try exFAT and FAT32), they are on the shelf and play. `Logs/boot.txt` has a line starting with `second card:`
+- [ ] Without it, they are gone from the shelf, and back with their saves when it is back
 - [ ] Volume buttons; loudest volume in the grown-ups' menu
 - [ ] Headphones silence the speaker
 - [ ] Brightness in the grown-ups' menu

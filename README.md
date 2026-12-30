@@ -71,12 +71,17 @@ You need an RG35XX Pro, a spare microSD card (4 GB or more) and a computer with 
 ## Add games
 
 1. Hold START + SELECT and choose **Turn off**, then put the card in your computer.
-2. Copy games you own into the `Games` folder of the drive called **KIDGLOVES**. Leave the other
-   drive, KGBOOT, alone: that is the system.
+2. Copy games you own onto the drive called **KIDGLOVES**. Use the `Games` folder or any folders of your own:
+   they are all searched, however deep, except `Saves`, `BIOS` and `Logs`. Leave the other drive, KGBOOT,
+   alone: that is the system.
 3. For a cover, add a `.png` or `.jpg` with the same name as the game, such as `Space Cat.png` for
    `Space Cat.gb`. Without one, the handheld takes a picture from the first ten seconds of the game
    while the shelf is on screen. Once played, the shelf shows where the game was left off.
 4. Eject both drives before taking the card out.
+
+**More room:** a second microSD card in the **TF2** slot can hold more games. Format it as exFAT or FAT32 and
+copy games and covers onto it, in any folders you like. Put it in while the handheld is off. It is only ever
+read: saves, settings and `BIOS` files stay on the first card. This is new and has not been tried on the handheld yet.
 
 kidglOveS plays the major consoles up to the first PlayStation, and the handhelds of that time and a
 little after:
@@ -104,7 +109,7 @@ included except 2048.
 - **Starting a game from the beginning:** use the game's own menu, or delete its `.state` file from `Saves`.
 - **If the power is cut mid-game,** at most about half a minute of play is lost.
 - **Daylight saving:** change the clock by hand.
-- **Not supported yet:** HDMI output and a second card.
+- **Not supported yet:** HDMI output.
 - **Something wrong?** [Open an issue](../../issues) and describe what you saw. The files in the
   `Logs` folder help; they hold hardware details and the names of your games.
 

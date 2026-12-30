@@ -1,7 +1,7 @@
 #!/bin/sh
 # Keeps the launcher going. It exits with 0 when it is time to power off.
 export KG_READY=/tmp/card-ready	# says hello until this is there; see "boot"
-/usr/bin/kidgloves /games >>/tmp/launcher.log 2>&1
+/usr/bin/kidgloves /games /games2 >>/tmp/launcher.log 2>&1
 status=$?
 tail -c 200000 /tmp/launcher.log > /games/Logs/launcher.txt 2>/dev/null
 if [ $status = 0 ]; then

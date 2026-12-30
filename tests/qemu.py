@@ -14,7 +14,7 @@ WORK = Path(tempfile.mkdtemp(prefix="kg-vm-"))
 CARD = WORK / "card.img"
 
 class VM:
-    def __init__(self, name):
+    def __init__(self, name, second=None):
         self.name = name
         self.log = open(SHOTS / f"{name}-serial.txt", "w")
         sock = WORK / f"{name}.qmp"
@@ -24,7 +24,8 @@ class VM:
             "-append", "console=ttyAMA0 loglevel=4 vt.global_cursor_default=0 panic=-1", "-no-reboot",
             "-global", "virtio-mmio.force-legacy=false",
             "-drive", f"if=none,id=card,format=raw,file={CARD}", "-device", "virtio-blk-device,drive=card",
-            "-device", "virtio-gpu-device,xres=640,yres=480", "-device", "virtio-keyboard-device"],
+            "-device", "virtio-gpu-device,xres=640,yres=480", "-device", "virtio-keyboard-device",
+            *(["-drive", f"if=none,id=two,format=raw,readonly=on,file={second}", "-device", "virtio-blk-device,drive=two"] if second else [])],
             stdin=subprocess.DEVNULL, stdout=self.log, stderr=subprocess.STDOUT)
         for _ in range(100):
             try:
@@ -109,7 +110,7 @@ try:
 
     rom = WORK / "Colour Hop.gbc"; rom.write_bytes(make_roms.gb(True))
     gba = WORK / "Orange Orchard.gba"; gba.write_bytes(make_roms.gba())
-    mtools("mcopy", str(rom), "::Games/"); mtools("mcopy", str(gba), "::Games/")
+    mtools("mcopy", str(rom), "::Games/"); mtools("mmd", "::My GBA"); mtools("mcopy", str(gba), "::My GBA/")     # any folder will do
     t0 = time.time(); vm = VM("second")
     vm.until("the games", 116, 135, PAPER, 90, "shelf")
     print(f"ok    second start: shelf after {time.time() - t0:.0f} s")
@@ -126,11 +127,32 @@ try:
     log = mtools("mtype", "::Logs/boot.txt")
     assert "checking the card" in log, log[:1500]
     assert "Truncating" not in log, log[:2500]
-    for f in ("Orange Orchard.gba.state", "Colour Hop.gbc.state", "builtin~2048.state", "Colour Hop.gbc.srm"):
+    for f in ("My GBA~Orange Orchard.gba.state", "Colour Hop.gbc.state", "builtin~2048.state", "Colour Hop.gbc.srm"):
         assert f in mtools("mdir", "-/", "-b", "::"), f"{f} was lost"
     assert not any(l.endswith((".new", ".old", ".REC")) for l in mtools("mdir", "-/", "-b", "::").split("\n"))
     assert "TROUBLE" not in log and "first start" not in log
     print("ok    power cut: card repaired, nothing lost")
+
+    # a second card, with a small partition in front as a Mac makes it
+    two = WORK / "two.img"
+    parts = ((2048, 65536), (67584, 131072))                # start and size, in sectors
+    table = b"".join(b"\0\xfe\xff\xff\x0c\xfe\xff\xff" + a.to_bytes(4, "little") + n.to_bytes(4, "little") for a, n in parts)
+    with open(two, "wb") as f:
+        f.write(bytes(446) + table + bytes(32) + b"\x55\xaa"); f.truncate(100 << 20)
+    for a, n in parts: subprocess.check_call(["mformat", "-i", f"{two}@@{a * 512}", "-T", str(n), "-h", "16", "-s", "63", "::"])
+    at = f"{two}@@{parts[1][0] * 512}"
+    subprocess.check_call(["mmd", "-i", at, "::ROMS", "::ROMS/GBC"])
+    other = WORK / "Zebra Hop.gbc"; other.write_bytes(make_roms.gb(True))
+    subprocess.check_call(["mcopy", "-i", at, str(other), "::ROMS/GBC/"])
+    vm = VM("two-cards", two)
+    vm.until("the games", 116, 217, (255, 132, 0), 90, "shelf")
+    for _ in range(3): vm.key("right")                      # the only one never played, so the last
+    vm.key("x"); vm.until("green game from the second card", 320, 240, (0, 255, 0), 15, "zebra")
+    vm.key("esc", wait=2)
+    turn_off(vm)
+    assert "second card: /dev/" in mtools("mtype", "::Logs/boot.txt")
+    assert "ROMS~GBC~Zebra Hop.gbc.state" in mtools("mdir", "-/", "-b", "::"), "the save is not on the first card"
+    print("ok    second card: its games play, saves are on the first")
 finally:
     if os.environ.get("KG_KEEP"): shutil.copy(CARD, os.environ["KG_KEEP"])
     shutil.rmtree(WORK, ignore_errors=True)

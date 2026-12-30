@@ -31,8 +31,11 @@ Every major console up to the first PlayStation, and the handhelds of that time 
 | Vectrex | `.vec` `.bin`\* | vecx | |
 
 \* Many consoles use `.bin`, so it only counts inside a folder with the console's name, such as
-`Games/Atari 2600/`. The same goes for `.rom`.
+`Atari 2600/`. The same goes for `.rom`.
 
+- **Folders:** games can be anywhere on the card, in folders of any name and depth. Only `Saves`, `BIOS` and `Logs` at the
+  top of the card are left out. Saves go by the folder and the file's name, so renaming or moving a game makes it a new one.
+  The folder `Games` doesn't count: `Games/NES/Cat.nes` and `NES/Cat.nes` are the same game.
 - **Discs** are `.cue` with `.bin`, `.iso` or `.chd`. The console is read from the disc itself. A `.chd` can't be
   looked into, so it is taken for a PlayStation game unless it is in a folder called `Sega CD`,
   `PC Engine CD` or `Neo Geo CD`.

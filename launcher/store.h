@@ -1,4 +1,4 @@
-/* What lives on the SD card: games, saves, settings. */
+/* What lives on the SD card: games, saves, settings. A second card can hold more games, and is only read. */
 #ifndef STORE_H
 #define STORE_H
 #include <stdbool.h>
@@ -21,9 +21,10 @@ typedef struct {
 } System;
 
 typedef struct {
-    char id[256];            /* path below Games/, or "builtin/2048" */
+    char id[256];            /* path below its place, or "builtin/2048" */
     char name[128];
     const System *sys;
+    int place;               /* 0: Games on the card with the saves, 1: the rest of that card, 2 and 3: the same on the second */
     bool hidden;
     bool looked;             /* for a picture, since switching on */
 } Game;
@@ -46,7 +47,7 @@ extern State state;
 extern Game *games;
 extern int ngames;
 
-void store_init(const char *root);          /* e.g. /games */
+void store_init(const char *root, const char *second);      /* e.g. /games, and /games2 or NULL. There may be nothing in it */
 void settings_save(void);                   /* also saves which games are hidden */
 void state_load(void);
 void state_save(bool background);
