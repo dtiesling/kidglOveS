@@ -75,16 +75,22 @@ You need an RG35XX Pro, a spare microSD card (4 GB or more) and a computer with 
    while the shelf is on screen. Once played, the shelf shows where the game was left off.
 4. Eject both drives before taking the card out.
 
-| Console | Files |
-|---|---|
-| Game Boy, Game Boy Color | `.gb` `.gbc` |
-| Game Boy Advance | `.gba` |
-| NES | `.nes` |
-| Super Nintendo | `.sfc` `.smc` |
-| Mega Drive (Genesis) | `.md` `.gen` `.smd` |
-| Master System, Game Gear | `.sms` `.gg` |
+kidglOveS plays the major consoles up to the first PlayStation, and the handhelds of that time and a
+little after:
 
-One game per `.zip` works too. No games are included except 2048.
+| | |
+|---|---|
+| **Nintendo** | Game Boy, Game Boy Color, Game Boy Advance, Virtual Boy, NES, Famicom Disk System, Super Nintendo |
+| **Sega** | SG-1000, Master System, Game Gear, Mega Drive (Genesis), Mega CD (Sega CD), 32X |
+| **Sony** | PlayStation |
+| **NEC** | PC Engine (TurboGrafx-16), PC Engine CD |
+| **SNK** | Neo Geo, Neo Geo CD, Neo Geo Pocket |
+| **Atari** | 2600, 5200, 7800, Lynx |
+| **Others** | WonderSwan, ColecoVision, Intellivision, Odyssey 2 (Videopac), Vectrex |
+
+[docs/consoles.md](docs/consoles.md) lists the kinds of files for each, how to add games on discs, and which
+consoles need a file from the real machine. One game per `.zip` works too, except for discs. No games are
+included except 2048.
 
 ## Good to know
 
@@ -110,10 +116,12 @@ project and the linux-sunxi community. The kernel and U-Boot patches, device tre
 files in `os/board/rg35xxpro` come from ROCKNIX (commit `36fdfa07eb63`, GPL-2.0; authors are
 named in each patch). The patches were only refreshed so they apply exactly.
 
-The emulators are Gambatte, mGBA, FCEUmm, Snes9x and Genesis Plus GX, as libretro cores.
+The emulators are Gambatte, mGBA, FCEUmm, Snes9x, Genesis Plus GX, PicoDrive, PCSX ReARMed, Beetle (PCE Fast,
+NeoPop, Cygne and VB), Geolith, Stella, a5200, ProSystem, Handy, Gearcoleco, FreeIntv, O2EM and vecx, as
+libretro cores.
 
 Font: Fredoka (SIL OFL 1.1). Libraries in `launcher/vendor`: stb (public domain), libretro.h (MIT).
 
-**Snes9x and Genesis Plus GX may not be used commercially.** An image containing them can be
-shared for free but not sold, nor sold on a device. Remove
-`BR2_PACKAGE_LIBRETRO_SNES9X` and `BR2_PACKAGE_LIBRETRO_GENESIS` if that matters to you.
+**Snes9x, Genesis Plus GX and PicoDrive may not be used commercially.** An image containing them can be
+shared for free but not sold, nor sold on a device. Remove `BR2_PACKAGE_LIBRETRO_SNES9X`,
+`BR2_PACKAGE_LIBRETRO_GENESIS` and `BR2_PACKAGE_LIBRETRO_PICODRIVE` if that matters to you.

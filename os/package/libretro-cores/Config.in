@@ -2,23 +2,84 @@ config BR2_PACKAGE_LIBRETRO_2048
 	bool "libretro-2048"
 	depends on BR2_INSTALL_LIBSTDCPP
 
+config BR2_PACKAGE_LIBRETRO_A5200
+	bool "libretro-a5200"
+	depends on BR2_INSTALL_LIBSTDCPP
+
 config BR2_PACKAGE_LIBRETRO_FCEUMM
 	bool "libretro-fceumm"
+	depends on BR2_INSTALL_LIBSTDCPP
+
+config BR2_PACKAGE_LIBRETRO_FREEINTV
+	bool "libretro-freeintv"
 	depends on BR2_INSTALL_LIBSTDCPP
 
 config BR2_PACKAGE_LIBRETRO_GAMBATTE
 	bool "libretro-gambatte"
 	depends on BR2_INSTALL_LIBSTDCPP
 
+config BR2_PACKAGE_LIBRETRO_GEARCOLECO
+	bool "libretro-gearcoleco"
+	depends on BR2_INSTALL_LIBSTDCPP
+
 config BR2_PACKAGE_LIBRETRO_GENESIS
 	bool "libretro-genesis"
+	depends on BR2_INSTALL_LIBSTDCPP
+
+config BR2_PACKAGE_LIBRETRO_GEOLITH
+	bool "libretro-geolith"
+	depends on BR2_INSTALL_LIBSTDCPP
+
+config BR2_PACKAGE_LIBRETRO_HANDY
+	bool "libretro-handy"
 	depends on BR2_INSTALL_LIBSTDCPP
 
 config BR2_PACKAGE_LIBRETRO_MGBA
 	bool "libretro-mgba"
 	depends on BR2_INSTALL_LIBSTDCPP
 
+config BR2_PACKAGE_LIBRETRO_NGP
+	bool "libretro-ngp"
+	depends on BR2_INSTALL_LIBSTDCPP
+
+config BR2_PACKAGE_LIBRETRO_O2EM
+	bool "libretro-o2em"
+	depends on BR2_INSTALL_LIBSTDCPP
+
+config BR2_PACKAGE_LIBRETRO_PCE_FAST
+	bool "libretro-pce-fast"
+	depends on BR2_INSTALL_LIBSTDCPP
+
+config BR2_PACKAGE_LIBRETRO_PCSX_REARMED
+	bool "libretro-pcsx-rearmed"
+	depends on BR2_INSTALL_LIBSTDCPP
+	select BR2_PACKAGE_ZLIB
+
+config BR2_PACKAGE_LIBRETRO_PICODRIVE
+	bool "libretro-picodrive"
+	depends on BR2_INSTALL_LIBSTDCPP
+
+config BR2_PACKAGE_LIBRETRO_PROSYSTEM
+	bool "libretro-prosystem"
+	depends on BR2_INSTALL_LIBSTDCPP
+
 config BR2_PACKAGE_LIBRETRO_SNES9X
 	bool "libretro-snes9x"
+	depends on BR2_INSTALL_LIBSTDCPP
+
+config BR2_PACKAGE_LIBRETRO_STELLA2014
+	bool "libretro-stella2014"
+	depends on BR2_INSTALL_LIBSTDCPP
+
+config BR2_PACKAGE_LIBRETRO_VB
+	bool "libretro-vb"
+	depends on BR2_INSTALL_LIBSTDCPP
+
+config BR2_PACKAGE_LIBRETRO_VECX
+	bool "libretro-vecx"
+	depends on BR2_INSTALL_LIBSTDCPP
+
+config BR2_PACKAGE_LIBRETRO_WSWAN
+	bool "libretro-wswan"
 	depends on BR2_INSTALL_LIBSTDCPP
 

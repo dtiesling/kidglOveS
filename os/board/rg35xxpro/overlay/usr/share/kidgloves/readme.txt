@@ -2,10 +2,46 @@ kidglOveS - for grown-ups
 
 GAMES    In Finder, drag games you own into the "Games" folder.
          Sub-folders are fine.
-         Game Boy (.gb .gbc)  Game Boy Advance (.gba)  NES (.nes)
-         Super Nintendo (.sfc .smc)  Mega Drive (.md .gen .smd)
-         Master System (.sms)  Game Gear (.gg)
-         One game per .zip works too.
+         Nintendo   Game Boy (.gb .gbc)  Game Boy Advance (.gba)
+                    Virtual Boy (.vb)  NES (.nes)
+                    Famicom Disk System (.fds)
+                    Super Nintendo (.sfc .smc)
+         Sega       SG-1000 (.sg)  Master System (.sms)
+                    Game Gear (.gg)  Mega Drive (.md .gen .smd)
+                    32X (.32x)  Mega CD (disc)
+         Sony       PlayStation (disc or .pbp)
+         NEC        PC Engine (.pce)  PC Engine CD (disc)
+         SNK        Neo Geo (.neo)  Neo Geo CD (disc)
+                    Neo Geo Pocket (.ngp .ngc)
+         Atari      2600 (.a26)  5200 (.a52)  7800 (.a78)  Lynx (.lnx)
+         Others     WonderSwan (.ws .wsc)  ColecoVision (.col)
+                    Intellivision (.int)  Odyssey 2 (.bin)
+                    Vectrex (.vec)
+         One game per .zip works too, but not for discs.
+         A game that is just called .bin or .rom needs a folder with the
+         name of its console:
+             Games/Atari 2600/Space Rocks.bin
+
+DISCS    Keep the .cue and all its .bin files together, or use .iso or
+         .chd. A .chd is taken for a PlayStation game, unless it is in a
+         folder called Sega CD, PC Engine CD or Neo Geo CD.
+         Several discs: write the names of their .cue files into a text
+         file, one per line, and call it Name of the Game.m3u
+         While playing, SELECT + L2 + R2 puts in the next disc.
+
+BIOS     Some consoles need a file from the real machine, with exactly
+         this name, in the folder "BIOS":
+             Mega CD              bios_CD_U.bin (America)
+                                  bios_CD_E.bin (Europe)
+                                  bios_CD_J.bin (Japan)
+             PC Engine CD         syscard3.pce
+             Neo Geo              aes.zip or neogeo.zip
+             Neo Geo CD           neocdz.zip
+             Famicom Disk System  disksys.rom
+             ColecoVision         colecovision.rom
+             Intellivision        exec.bin and grom.bin
+             Odyssey 2            o2rom.bin
+         PlayStation runs without. If a game won't, try scph5501.bin.
 
 PICTURES Put a .png or .jpg with the name of the game into "Games":
              Games/Space Cat (Europe).gb

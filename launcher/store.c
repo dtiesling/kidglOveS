@@ -14,7 +14,8 @@
 #include <unistd.h>
 #include <zlib.h>
 
-#define MAX_ROM (64u << 20)
+#define MAX_ROM (128u << 20)              /* the biggest Neo Geo games are close to 100 MB */
+#define ZIP_END (1u << 20)                 /* where a zip lists its contents: at the very end */
 
 Settings settings;
 State state;
@@ -22,28 +23,105 @@ Game *games;
 int ngames;
 static char root[200];
 
-/* aspect: shape of the picture on the original screen, 0 = square pixels */
+#define TV (4.f / 3)
 static const System systems[] = {
-    { "gb",  "gambatte", "Game Boy", "GB", 0 },
-    { "gbc", "gambatte", "Game Boy Color", "GBC", 0 },
-    { "gba", "mgba", "Game Boy Advance", "GBA", 0 },
-    { "nes", "fceumm", "NES", "NES", 4.f / 3 },
-    { "sfc", "snes9x", "Super Nintendo", "SNES", 4.f / 3 },
-    { "smc", "snes9x", "Super Nintendo", "SNES", 4.f / 3 },
-    { "md",  "genesis_plus_gx", "Mega Drive", "MD", 4.f / 3 },
-    { "gen", "genesis_plus_gx", "Mega Drive", "MD", 4.f / 3 },
-    { "smd", "genesis_plus_gx", "Mega Drive", "MD", 4.f / 3 },
-    { "sms", "genesis_plus_gx", "Master System", "SMS", 4.f / 3 },
-    { "gg",  "genesis_plus_gx", "Game Gear", "GG", 0 },
+    /* Nintendo */
+    { "Game Boy", "GB", "gambatte", "gb", .folders = "gameboy" },
+    { "Game Boy Color", "GBC", "gambatte", "gbc" },
+    { "Game Boy Advance", "GBA", "mgba", "gba" },
+    { "Virtual Boy", "VB", "mednafen_vb", "vb vboy" },
+    { "NES", "NES", "fceumm", "nes unf unif", TV, "nintendo famicom fc" },
+    { "Famicom Disk System", "FDS", "fceumm", "fds", TV, .needs = "disksys.rom" },
+    { "Super Nintendo", "SNES", "snes9x", "sfc smc", TV, "supernes superfamicom sfc" },
+    /* Sega */
+    { "SG-1000", "SG", "genesis_plus_gx", "sg", TV },
+    { "Master System", "SMS", "genesis_plus_gx", "sms", TV, "segamastersystem" },
+    { "Game Gear", "GG", "genesis_plus_gx", "gg", .folders = "segagamegear" },
+    { "Mega Drive", "MD", "genesis_plus_gx", "md gen smd", TV, "segamegadrive genesis segagenesis", .loose = true },
+    { "Mega CD", "MCD", "genesis_plus_gx", "", TV, "segacd segamegacd scd", "bios_CD_U.bin|bios_CD_E.bin|bios_CD_J.bin",
+      DISC_MCD, .own_saves = true },
+    { "32X", "32X", "picodrive", "32x", TV, "sega32x genesis32x megadrive32x" },
+    /* Sony */
+    { "PlayStation", "PS1", "pcsx_rearmed", "pbp", TV, "playstation1 psx psone sonyplaystation", .disc = DISC_PS1 },
+    /* NEC */
+    { "PC Engine", "PCE", "mednafen_pce_fast", "pce", TV, "turbografx16 turbografx tg16" },
+    { "PC Engine CD", "PCECD", "mednafen_pce_fast", "", TV, "turbografxcd turbografx16cd turbocd tgcd tg16cd", "syscard3.pce", DISC_PCE },
+    /* SNK */
+    { "Neo Geo", "NEO", "geolith", "neo", TV, "neogeoaes neogeomvs", "aes.zip|neogeo.zip", .own_saves = true },
+    { "Neo Geo CD", "NEOCD", "geolith", "", TV, "ngcd neogeocdz", "neocdz.zip", DISC_NEO, .own_saves = true },
+    { "Neo Geo Pocket", "NGP", "mednafen_ngp", "ngp ngc ngpc npc", .folders = "neogeopocketcolor ngpc", .own_saves = true },
+    /* Atari */
+    { "Atari 2600", "2600", "stella2014", "a26", TV, "atarivcs a2600", .loose = true },
+    { "Atari 5200", "5200", "a5200", "a52", TV, "a5200", .loose = true },
+    { "Atari 7800", "7800", "prosystem", "a78", TV, "a7800", .loose = true },
+    { "Lynx", "LYNX", "handy", "lnx lyx", .folders = "atarilynx", .own_saves = true },
+    /* Others */
+    { "WonderSwan", "WS", "mednafen_wswan", "ws wsc", .folders = "wonderswancolor wsc" },
+    { "ColecoVision", "COLECO", "gearcoleco", "col cv", TV, "coleco", "colecovision.rom|coleco.rom", .loose = true },
+    { "Intellivision", "INTV", "freeintv", "int", TV, "mattelintellivision", "exec.bin grom.bin", .loose = true },
+    { "Odyssey 2", "O2", "o2em", "", TV, "odyssey2 magnavoxodyssey2 videopac philipsvideopac", "o2rom.bin", .loose = true },
+    { "Vectrex", "VEC", "vecx", "vec", 3.f / 4, .loose = true },
 };
-static const System builtin = { "", "2048", "Built in", "", 0 };
+static const System builtin = { "Built in", "", "2048", "", 0 };
 #define NSYS (sizeof systems / sizeof *systems)
 
-static const System *system_for(const char *file)
+/* Is this word, n long, one of those in the list? */
+static bool listed(const char *list, const char *word, size_t n)
+{
+    for (const char *p = list; p && *p; p += strspn(p, " ")) {
+        size_t k = strcspn(p, " ");
+        if (k == n && !strncasecmp(p, word, n)) return true;
+        p += k;
+    }
+    return false;
+}
+
+/* The console a game's folder is named after, the innermost first: "Atari 2600/Space/Rocks.bin" */
+static const System *system_of_folder(const char *id)
+{
+    const char *end = strrchr(id, '/');
+    while (end) {
+        const char *start = end;
+        char k[64];
+        size_t n = 0;
+        while (start > id && start[-1] != '/') start--;
+        for (const char *p = start; p < end && n < sizeof k; p++) if (isalnum((unsigned char)*p)) k[n++] = tolower((unsigned char)*p);
+        for (size_t i = 0; n && n < sizeof k && i < NSYS; i++) {
+            const char *own[] = { systems[i].label, systems[i].mark };
+            for (int j = 0; j < 2; j++) {              /* "Atari 2600" as "atari2600" */
+                size_t m = 0;
+                const char *p = own[j];
+                for (; *p; p++) if (isalnum((unsigned char)*p) && (m >= n || tolower((unsigned char)*p) != k[m++])) break;
+                if (!*p && m == n) return &systems[i];
+            }
+            if (listed(systems[i].folders, k, n)) return &systems[i];
+        }
+        end = start > id ? start - 1 : NULL;
+    }
+    return NULL;
+}
+
+/* file: the name that counts, which may be one inside a zip. id: where it is, for the folder's name */
+static const System *system_for(const char *file, const char *id)
 {
     const char *dot = strrchr(file, '.');
-    for (size_t i = 0; dot && i < NSYS; i++)
-        if (!strcasecmp(dot + 1, systems[i].ext)) return &systems[i];
+    if (!dot || !dot[1]) return NULL;
+    for (size_t i = 0; i < NSYS; i++) if (listed(systems[i].exts, dot + 1, strlen(dot + 1))) return &systems[i];
+    const System *s = !strcasecmp(dot, ".bin") || !strcasecmp(dot, ".rom") ? system_of_folder(id) : NULL;
+    return s && s->loose ? s : NULL;
+}
+
+/* A disc usually says itself what it is for. A .chd doesn't, so its folder has to; without one it is a PlayStation game. */
+static const System *system_for_disc(const char *path, const char *id)
+{
+    Disc d = disc_kind(path);
+    if (d == DISC_CANT_TELL || d == DISC_OTHER) {
+        const System *s = system_of_folder(id);
+        if (s && s->disc) return s;
+        if (d == DISC_OTHER) return NULL;
+        d = DISC_PS1;
+    }
+    for (size_t i = 0; i < NSYS; i++) if (systems[i].disc == d) return &systems[i];
     return NULL;
 }
 
@@ -249,13 +327,16 @@ void state_save(bool background)
 static unsigned rd16(const unsigned char *p) { return p[0] | p[1] << 8; }
 static unsigned rd32(const unsigned char *p) { return rd16(p) | (unsigned)rd16(p + 2) << 16; }
 
-/* Calls the first entry whose name is a known kind of game. Returns its place in the directory. */
-static const unsigned char *zip_find(const unsigned char *z, size_t n, char *name, size_t name_max)
+/* The first entry whose name is a known kind of game: its place in the directory. z is the last n bytes of the file,
+ * and before is how many there are in front of them. */
+static const unsigned char *zip_find(const unsigned char *z, size_t n, size_t before, const char *id, char *name, size_t name_max)
 {
     if (n < 22) return NULL;
     size_t e = n - 22, stop = n > 65557 ? n - 65557 : 0;
     while (rd32(z + e) != 0x06054b50) if (e-- == stop) return NULL;
     size_t at = rd32(z + e + 16);
+    if (at < before) return NULL;
+    at -= before;
     for (unsigned i = rd16(z + e + 10); i; i--) {
         if (at + 46 > n || rd32(z + at) != 0x02014b50) return NULL;
         unsigned nl = rd16(z + at + 28);
@@ -263,7 +344,7 @@ static const unsigned char *zip_find(const unsigned char *z, size_t n, char *nam
         if (nl < name_max) {
             memcpy(name, z + at + 46, nl);
             name[nl] = 0;
-            if (system_for(name)) return z + at;
+            if (system_for(name, id)) return z + at;
         }
         at += 46 + nl + rd16(z + at + 30) + rd16(z + at + 32);
     }
@@ -293,27 +374,36 @@ static unsigned char *zip_extract(const unsigned char *z, size_t n, const unsign
     return out;
 }
 
-/* Only the end of the file is needed to see what is inside. */
-static const System *zip_system(const char *path)
+/* Only the end of the file is read: there can be hundreds of them. */
+static const System *zip_system(const char *path, long long size, const char *id)
 {
-    size_t n;
     char name[256];
-    unsigned char *z = file_read(path, &n, MAX_ROM);
-    const System *s = z && zip_find(z, n, name, sizeof name) ? system_for(name) : NULL;
+    const System *s = NULL;
+    size_t n = size < (long long)ZIP_END ? (size_t)size : ZIP_END;
+    int fd = size > 0 && size <= (long long)MAX_ROM ? open(path, O_RDONLY | O_CLOEXEC) : -1;
+    if (fd < 0) return NULL;
+    unsigned char *z = malloc(n);
+    if (z && pread(fd, z, n, size - n) == (ssize_t)n && zip_find(z, n, size - n, id, name, sizeof name)) s = system_for(name, id);
     free(z);
+    close(fd);
     return s;
 }
 
+bool game_built_in(const Game *g) { return g->sys == &builtin; }
+
+void game_path(const Game *g, char path[512]) { snprintf(path, 512, "%s/Games/%s", root, g->id); }
+
 unsigned char *game_load(const Game *g, size_t *size, char ext[8], char path[512])
 {
-    snprintf(path, 512, "%s/Games/%s", root, g->id);
-    snprintf(ext, 8, "%s", g->sys->ext);
+    game_path(g, path);
     unsigned char *d = file_read(path, size, MAX_ROM);
     const char *dot = strrchr(path, '.');
+    snprintf(ext, 8, "%s", dot ? dot + 1 : "");
     if (!d || !dot || strcasecmp(dot, ".zip")) return d;
     char name[256];
-    const unsigned char *ent = zip_find(d, *size, name, sizeof name);
+    const unsigned char *ent = zip_find(d, *size, 0, g->id, name, sizeof name);
     unsigned char *rom = ent ? zip_extract(d, *size, ent, size) : NULL;
+    if (ent) snprintf(ext, 8, "%s", strrchr(name, '.') + 1);
     free(d);
     path[0] = 0;
     return rom;
@@ -384,6 +474,32 @@ static bool same_name(const char *a, const char *b)
     }
 }
 
+/* Files that belong to a disc and are no games themselves: what a .cue or .m3u mentions. */
+static char (*parts)[256];
+static int nparts;
+
+static void add_part(const char *name, void *list)
+{
+    const char *id = list, *slash = strrchr(id, '/');
+    if (nparts % 64 == 0) {
+        void *p = realloc(parts, (nparts + 64) * sizeof *parts);
+        if (!p) return;
+        parts = p;
+    }
+    snprintf(parts[nparts++], sizeof *parts, "%.*s%s", slash ? (int)(slash - id) + 1 : 0, id, name);
+}
+
+static int by_part(const void *a, const void *b) { return strcasecmp(a, b); }
+
+static void drop_parts(void)
+{
+    int kept = 0;
+    qsort(parts, nparts, sizeof *parts, by_part);
+    for (int i = 0; i < ngames; i++)
+        if (!nparts || !bsearch(games[i].id, parts, nparts, sizeof *parts, by_part)) games[kept++] = games[i];
+    ngames = kept;
+}
+
 static void scan(const char *sub, int depth)
 {
     char dir[512];
@@ -400,7 +516,10 @@ static void scan(const char *sub, int depth)
         if (S_ISDIR(st.st_mode)) { if (depth < 5) scan(id, depth + 1); continue; }
         if (is_picture(e->d_name)) { add_picture(id); continue; }
         const char *dot = strrchr(e->d_name, '.');
-        const System *s = dot && !strcasecmp(dot, ".zip") ? zip_system(path) : system_for(e->d_name);
+        bool disc = disc_file(e->d_name);
+        if (disc) disc_parts(path, add_part, id);
+        const System *s = disc ? system_for_disc(path, id)
+                        : dot && !strcasecmp(dot, ".zip") ? zip_system(path, st.st_size, id) : system_for(e->d_name, id);
         if (!s) continue;
         pretty_name(e->d_name, name, sizeof name);
         add_game(id, name, s);
@@ -444,9 +563,10 @@ static int recent_read(char ids[RECENT][256])
 void library_scan(void)
 {
     char ids[RECENT][256];
-    ngames = npics = 0;
+    ngames = npics = nparts = 0;
     add_game("builtin/2048", "2048", &builtin);
     scan("", 0);
+    drop_parts();
     qsort(games, ngames, sizeof *games, by_name);
     for (int i = recent_read(ids) - 1; i >= 0; i--) to_front(ids[i], 0);
 }
@@ -470,6 +590,44 @@ void save_path(const Game *g, const char *ext, char out[512])
     snprintf(flat, sizeof flat, "%s", g->id);
     for (char *p = flat; *p; p++) if (*p == '/') *p = '~';
     snprintf(out, 512, "%s/Saves/%s.%s", root, flat, ext);
+}
+
+void saves_folder(const Game *g, char out[512])
+{
+    save_path(g, "files", out);
+    mkdir(out, 0755);
+}
+
+const char *bios_folder(void)
+{
+    static char p[300];
+    snprintf(p, sizeof p, "%s/BIOS", root);
+    return p;
+}
+
+bool bios_has(const char *file)
+{
+    char p[600];
+    snprintf(p, sizeof p, "%s/%s", bios_folder(), file);
+    return has_content(p);
+}
+
+bool bios_ready(const System *s, char missing[64])
+{
+    for (const char *p = s->needs; p && *p; p += strspn(p, " ")) {
+        const char *end = p + strcspn(p, " ");
+        bool found = false;
+        snprintf(missing, 64, "%.*s", (int)strcspn(p, " |"), p);
+        while (p < end) {
+            char file[64];
+            size_t n = strcspn(p, " |");
+            snprintf(file, sizeof file, "%.*s", (int)n, p);
+            found |= bios_has(file);
+            p += n + (p[n] == '|');
+        }
+        if (!found) return false;
+    }
+    return true;
 }
 
 /* ---- pictures ---- */
@@ -617,9 +775,11 @@ void store_init(const char *r)
     snprintf(root, sizeof root, "%s", r);
     snprintf(p, sizeof p, "%s/Games", root); mkdir(p, 0755);
     snprintf(p, sizeof p, "%s/Saves", root); mkdir(p, 0755);
+    mkdir(bios_folder(), 0755);
     repair(root);
     snprintf(p, sizeof p, "%s/Saves", root); repair(p);
     settings_load();
     state_load();
     library_scan();
+    if (getenv("KG_LIST")) for (int i = 0; i < ngames; i++) printf("game\t%s\t%s\n", games[i].id, games[i].sys->label);      /* for tests */
 }

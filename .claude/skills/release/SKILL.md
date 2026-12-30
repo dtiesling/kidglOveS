@@ -43,7 +43,7 @@ End with:
 - How to install: write `kidgloves-rg35xxpro.img.gz` to a spare microSD card, which **erases the
   card**, with a link to `docs/first-test.md` at the tag.
 - Any warning in the README's status section that still applies.
-- That Snes9x and Genesis Plus GX are included and may not be used commercially, so the image
+- That Snes9x, Genesis Plus GX and PicoDrive are included and may not be used commercially, so the image
   may be shared for free but not sold.
 
 Show the user the version, the commit and the notes, and ask for a go-ahead for publishing. A release is public and

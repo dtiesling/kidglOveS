@@ -107,6 +107,193 @@ def gba():
     rom[0xC0:0xC0 + len(arm) * 4] = struct.pack("<%dI" % len(arm), *arm)
     return bytes(rom)
 
+def w16(*v): return struct.pack("<%dH" % len(v), *v)
+
+def famicom_disk(): return b"FDS\x1a\x01".ljust(16, b"\0") + bytes(65500)
+def famicom_bios():
+    """Not Nintendo's: it only fills the screen, like all the firmware below."""
+    r = bytearray(nes()[16:16 + 0x4000][:0x2000])
+    end = r.index(b"\x4c", 5)
+    r[end:end + 3] = b"\x4c" + w16(0xE000 + end)
+    r[0x1FFA:] = w16(0xE000, 0xE000, 0xE000)
+    return bytes(r)
+
+def z80_tms(data, ctrl, color, org=0):
+    """The video chip of the SG-1000 and ColecoVision, with an empty picture: only the backdrop shows."""
+    code = bytearray([0xF3])
+    for reg, v in (0, 0), (1, 0xC0), (2, 0), (3, 0), (4, 0), (5, 0), (6, 0), (7, color):
+        code += bytes([0x3E, v, 0xD3, ctrl, 0x3E, 0x80 | reg, 0xD3, ctrl])
+    return bytes(code + b"\x18\xfe")
+def sg(): return z80_tms(0xBE, 0xBF, 0x08).ljust(0x4000, b"\0")
+def coleco(): return (b"\xaa\x55" + bytes(8) + w16(0x8024)).ljust(0x24, b"\0").ljust(0x24) + z80_tms(0xBE, 0xBF, 0x02).ljust(0x2000 - 0x24, b"\0")
+def coleco_bios(): return bytes.fromhex("F3310074" "2A0A80" "E9").ljust(0x2000, b"\0")
+
+def atari2600():
+    line, loop = "8502", "CAD0FB"                    # sta WSYNC; dex, bne back to it
+    code = bytes.fromhex("78D8A2FF9A" "A9028500" + line * 3 + "A9008500" "8501" "A9448509" "A200" + line + loop + line * 3)
+    code += b"\x4c" + w16(0xF005)
+    return code.ljust(0xFFA, b"\xff") + w16(0xF000, 0xF000, 0xF000)
+
+def atari7800():
+    code = bytes.fromhex("78D8A2FF9A" "A9078501"
+        "A922A200" "9D0018" "9D0019" "E8D0F7"        # a list of lines that all show the list at 2222,
+        "A9008D2222" "8D2322"                        # which is empty
+        "A918852C" "A9008530" "A9448520" "A940853C")
+    code += b"\x4c" + w16(0xC000 + len(code))
+    rom = code.ljust(0x3FFA, b"\xff") + w16(0xC000, 0xC000, 0xC000)
+    h = bytearray(128)
+    h[0:10] = b"\x01ATARI7800"
+    h[49:53] = struct.pack(">I", len(rom))
+    h[100:128] = b"ACTUAL CART DATA STARTS HERE"
+    return bytes(h) + rom
+
+def atari5200():
+    code = bytes.fromhex("78D8" "A9008D0ED4" "8D00D4" "8507" "A9448D1AC0" "850C" "4C0C40")
+    return code.ljust(0x7FFD, b"\xff") + b"\x00" + w16(0x4000)
+
+def lynx():
+    """In the format of home-made games: straight into memory, no boot program."""
+    code = bytes.fromhex("78D8" "A9008DF9FF"
+        "A99E8D00FD" "A9188D01FD" "A9688D08FD" "A91F8D09FD"          # line and picture timers
+        "A9298D93FD" "A90D8D92FD" "A9008D94FD" "A9208D95FD"
+        "A20F" "A90F9DA0FD" "A9009DB0FD" "CA" "10F3" "80FE")         # all sixteen colours green
+    return b"\x80\x08" + struct.pack(">HH", 0x200, len(code) + 10) + b"BS93" + code
+
+def intellivision(): return bytes(0x2000)
+def odyssey_bios(): return bytes.fromhex("23F739" "B9A3" "2338" "91" "B9A0" "2320" "91" "040D").ljust(1024, b"\0")
+def vectrex():
+    return (b"g GCE 2026\x80" + b"\xfd\x0d" + b"\xf8\x50\x20\xb0" + b"KIDTEST\x80" + b"\0" + b"\x20\xfe").ljust(0x1000, b"\0")
+
+def pc_engine():
+    code = bytes.fromhex("78D4D8" "A9FF5301" "A9008D0004")
+    for hi in 0, 1: code += bytes([0xA9, 0, 0x8D, 2, 4, 0xA9, hi, 0x8D, 3, 4, 0xA9, 0x38, 0x8D, 4, 4, 0xA9, 0, 0x8D, 5, 4])   # red
+    code += b"\x80\xfe"
+    return (code.ljust(0x1FF6, b"\xff") + w16(*[0xE000] * 5)).ljust(0x8000, b"\xff")
+
+def wonderswan():
+    code = bytes.fromhex("FA" "B000E601" "B000E61C" "B000E61D" "B000E620" "B000E621" "EBFE")
+    return code.ljust(0xFFF0, b"\0") + bytes.fromhex("EA000000F0").ljust(16, b"\0")
+
+def neo_pocket():
+    code = bytes.fromhex("F1188100" "80" "F1E08302" "0F00" "68FE")   # backdrop on; red
+    head = b"COPYRIGHT BY SNK CORPORATION" + struct.pack("<I", 0x200040) + b"\0\0\0\x10" + b"KIDTEST".ljust(12)
+    return (head.ljust(0x40, b"\0") + code).ljust(0x10000, b"\xff")
+
+def virtual_boy():
+    out = []
+    movhi = lambda imm, a, b: out.extend([0x2F << 10 | b << 5 | a, imm & 0xFFFF])
+    movea = lambda imm, a, b: out.extend([0x28 << 10 | b << 5 | a, imm & 0xFFFF])
+    sth = lambda src, disp, base: out.extend([0x35 << 10 | src << 5 | base, disp & 0xFFFF])
+    movhi(4, 0, 1); movea(-0x2400, 1, 1)             # r1 = 3dc00, the column table
+    movea(0x200, 0, 2); movea(0x00FE, 0, 3)
+    loop = len(out)
+    sth(3, 0, 1)
+    out.append(0x11 << 10 | 1 << 5 | 2)              # add 2, r1
+    out.append(0x11 << 10 | 2 << 5 | 31)             # add -1, r2
+    out.append(0x4A << 9 | ((loop - len(out)) * 2 & 0x1FF))          # bne
+    movhi(6, 0, 1); movea(-0x800, 1, 1)              # r1 = 5f800
+    for reg, v in (0x24, 0x40), (0x26, 0x60), (0x28, 0x70), (0x70, 3), (0x22, 0x302), (0x42, 2):
+        movea(v, 0, 3); sth(3, reg, 1)
+    out.append(0x45 << 9)                            # br to itself
+    rom = bytearray(w16(*out).ljust(0x10000, b"\0"))
+    start = []; out = start
+    movhi(0x700, 0, 1)
+    start.append(0x06 << 10 | 1)                     # jmp [r1]
+    rom[0xFFF0:0xFFF0 + len(start) * 2] = w16(*start)
+    return bytes(rom)
+
+def swapped(b): r = bytearray(b); r[::2], r[1::2] = b[1::2], b[::2]; return bytes(r)
+def neo_cpu():
+    """68000: kick the watchdog, set the backdrop to green, for ever."""
+    w = [0x46FC, 0x2700, 0x13FC, 0, 0x30, 1, 0x33FC, 0x00F0, 0x40, 0x1FFE, 0x60EE]
+    at = 0xC00000 + 0x400
+    rom = bytearray(0x20000)
+    rom[:0x100] = struct.pack(">II", 0x10F300, at) + struct.pack(">I", at) * 62
+    rom[0x400:0x400 + len(w) * 2] = struct.pack(">%dH" % len(w), *w)
+    return bytes(rom)
+def neo_geo():
+    h = bytearray(4096)
+    h[:4] = b"NEO\x01"
+    h[4:28] = struct.pack("<6I", 0x100000, 0x20000, 0x20000, 0x80000, 0, 0x100000)
+    h[44:51] = b"KIDTEST"
+    return bytes(h) + bytes(0x100000 + 0x20000 * 2 + 0x80000 + 0x100000)
+def zipped(**files):
+    import io
+    b = io.BytesIO()
+    with zipfile.ZipFile(b, "w", zipfile.ZIP_DEFLATED) as z:
+        for n, d in files.items(): z.writestr(n.replace("__", "-").replace("_", "."), d)
+    return b.getvalue()
+def neo_bios(): return zipped(neo__epo_bin=swapped(neo_cpu()), **{"000__lo_lo": bytes(0x20000)})
+
+# ---- discs ----
+def iso(system, files, first=b""):
+    """The least that counts as a disc: sectors of 2048 bytes, all files in the root folder."""
+    both = lambda v, f: struct.pack("<" + f, v) + struct.pack(">" + f, v)
+    def record(name, at, size, folder=False):
+        r = both(at, "I") + both(size, "I") + bytes(7) + bytes([2 if folder else 0, 0, 0]) + both(1, "H") + bytes([len(name)]) + name
+        r += b"\0" * (len(r) % 2)
+        return bytes([len(r) + 2, 0]) + r
+    at, body, folder = 20, b"", record(b"\0", 19, 2048, True) + record(b"\1", 19, 2048, True)
+    for name, d in sorted(files.items()):
+        folder += record(name.encode() + b";1", at, len(d))
+        body += d.ljust(-(-len(d) // 2048) * 2048, b"\0")
+        at = 20 + len(body) // 2048
+    pvd = bytearray(2048)
+    pvd[:8] = b"\x01CD001\x01\0"
+    pvd[8:72] = system.ljust(32) + b"KIDTEST".ljust(32)
+    pvd[80:88] = both(at, "I"); pvd[120:132] = both(1, "H") * 2 + both(2048, "H"); pvd[132:140] = both(10, "I")
+    pvd[140:144] = struct.pack("<I", 18); pvd[148:152] = struct.pack(">I", 18)
+    pvd[156:190] = record(b"\0", 19, 2048, True)
+    path = b"\x01\0" + struct.pack("<I", 19) + b"\x01\0\0\0"
+    return first.ljust(16 * 2048, b"\0") + bytes(pvd) + b"\xffCD001\x01".ljust(2048, b"\0") + path.ljust(2048, b"\0") + folder.ljust(2048, b"\0") + body
+
+def raw(data, mode, before=0):
+    """Sectors as they are on the disc, 2352 bytes each, after some silence."""
+    bcd = lambda v: v // 10 * 16 + v % 10
+    out = [bytes(2352 * before)]
+    for i in range(0, len(data), 2048):
+        n = i // 2048 + before + 150
+        head = b"\0" + b"\xff" * 10 + b"\0" + bytes([bcd(n // 4500), bcd(n // 75 % 60), bcd(n % 75), mode])
+        out.append((head + (b"\0\0\x08\0" * 2 if mode == 2 else b"") + data[i:i + 2048]).ljust(2352, b"\0"))
+    return b"".join(out)
+
+def cue(name, mode, before=0):
+    time = "%02d:%02d:%02d" % (before // 4500, before // 75 % 60, before % 75)
+    sound = "  TRACK 01 AUDIO\r\n    INDEX 01 00:00:00\r\n" if before else ""
+    return ('FILE "%s" BINARY\r\n%s  TRACK %02d MODE%d/2352\r\n    INDEX 01 %s\r\n' % (name, sound, 2 if before else 1, mode, time)).encode()
+
+def playstation(color=0x00FF00):
+    gpu = [(4, 0), (4, 0x08000001), (4, 0x06C60260), (4, 0x07040010), (4, 0x05000000), (4, 0x03000000),
+           (0, 0x02000000 | color), (0, 0), (0, 240 << 16 | 320)]
+    code = [0x3C081F80, 0x35081810]                  # t0 = 1f801810
+    for port, v in gpu:
+        code += [0x3C090000 | v >> 16, 0x35290000 | v & 0xFFFF, 0xAD090000 | port, 0, 0, 0, 0]
+    code += [0x1000FFFF, 0]
+    text = struct.pack("<%dI" % len(code), *code).ljust(2048, b"\0")
+    head = bytearray(b"PS-X EXE".ljust(2048, b"\0"))
+    head[0x10:0x20] = struct.pack("<4I", 0x80010000, 0, 0x80010000, 2048)
+    head[0x30:0x34] = struct.pack("<I", 0x801FFF00)
+    return iso(b"PLAYSTATION", {"SYSTEM.CNF": b"BOOT = cdrom:\\MAIN.EXE;1\r\nTCB = 4\r\nEVENT = 10\r\nSTACK = 801FFF00\r\n",
+                                "MAIN.EXE": bytes(head) + text}).ljust(400 * 2048, b"\0")
+
+def mega_cd(): return iso(b"MEGA_CD", {"A.TXT": b"x"}, b"SEGADISCSYSTEM  ").ljust(400 * 2048, b"\0")
+def mega_cd_bios(): return md()
+def pc_engine_cd(): return (bytes(2048 + 32) + b"PC Engine CD-ROM SYSTEM").ljust(400 * 2048, b"\0")
+def neo_geo_cd(): return iso(b"", {"IPL.TXT": b"\x1a"}).ljust(400 * 2048, b"\0")
+
+def disc_into(folder, name, data, mode, before=0):
+    os.makedirs(folder, exist_ok=True)
+    with open(os.path.join(folder, name + ".bin"), "wb") as f: f.write(raw(data, mode, before))
+    with open(os.path.join(folder, name + ".cue"), "wb") as f: f.write(cue(name + ".bin", mode, before))
+
+BIOS = {"disksys.rom": famicom_bios, "colecovision.rom": coleco_bios, "exec.bin": lambda: bytes(0x2000), "grom.bin": lambda: bytes(0x800),
+        "o2rom.bin": odyssey_bios, "syscard3.pce": lambda: pc_engine().ljust(0x40000, b"\xff"), "bios_CD_U.bin": mega_cd_bios,
+        "aes.zip": neo_bios}
+def bios_into(folder):
+    os.makedirs(folder, exist_ok=True)
+    for name, make in BIOS.items():
+        with open(os.path.join(folder, name), "wb") as f: f.write(make())
+
 ROMS = {"Forest Walk (Demo).gb": lambda: gb(False), "Colour Hop.gbc": lambda: gb(True),
         "Little_Red_Car (USA).nes": nes, "Ocean, The.sfc": snes, "Sunny Day.md": md,
         "Ice Slide.sms": sms, "Pocket Party.gg": lambda: sms(True), "Orange Orchard.gba": gba}

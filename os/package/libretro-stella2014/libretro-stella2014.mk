@@ -1,0 +1,16 @@
+LIBRETRO_STELLA2014_VERSION = 7d1361e407e63f29e52892655069e5fb4096e691
+LIBRETRO_STELLA2014_SITE = https://github.com/libretro/stella2014-libretro/archive
+LIBRETRO_STELLA2014_SOURCE = $(LIBRETRO_STELLA2014_VERSION).tar.gz
+LIBRETRO_STELLA2014_LICENSE = GPL-2.0+
+
+define LIBRETRO_STELLA2014_BUILD_CMDS
+	$(TARGET_MAKE_ENV) $(TARGET_CONFIGURE_OPTS) $(MAKE) -C $(@D)/. -f Makefile \
+		platform=unix GIT_VERSION= CC="$(TARGET_CC)" \
+		CXX="$(TARGET_CXX)" AR="$(TARGET_AR)"
+endef
+
+define LIBRETRO_STELLA2014_INSTALL_TARGET_CMDS
+	$(INSTALL) -D -m 0755 $(@D)/./stella2014_libretro.so $(TARGET_DIR)/usr/lib/libretro/stella2014_libretro.so
+endef
+
+$(eval $(generic-package))

@@ -47,6 +47,8 @@ Tick these off:
 - [ ] Left stick moves on the shelf in the right directions
 - [ ] 2048 plays; MENU goes straight back to the games; choosing it again goes on where you were
 - [ ] A Game Boy and a Super Nintendo game run smoothly, with clean sound
+- [ ] So do the ones that ask the most of the processor: PlayStation, 32X, Mega CD, Neo Geo and Virtual Boy
+- [ ] A PlayStation game saves, goes on after MENU, and changes discs with SELECT + L2 + R2
 - [ ] Volume buttons; loudest volume in the grown-ups' menu
 - [ ] Headphones silence the speaker
 - [ ] Brightness in the grown-ups' menu

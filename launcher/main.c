@@ -154,7 +154,7 @@ static bool photos(bool quiet)
     }
     for (int i = 0; quiet && i < nshelf; i++) {
         Game *g = &games[shelf[i]];
-        if (g->looked || !*g->sys->ext) continue;          /* 2048 brings its own */
+        if (g->looked || game_built_in(g)) continue;          /* 2048 brings its own */
         photo_start(g, TILE_W, TILE_H);
         photo_of = shelf[i];
         break;
@@ -261,8 +261,18 @@ int main(int argc, char **argv)
         if (at != was) { moved = now; scroll_from = scroll; redraw = true; }
 
         if ((k & K_A) && nshelf) {           /* not START: it is half of the grown-ups' combination */
+            char missing[64];
+            const System *sys = games[shelf[at]].sys;
             if (left <= 0) { asked_time_up = true; redraw = true; }
-            else {
+            else if (!bios_ready(sys, missing)) {
+                char s[200];
+                snprintf(s, sizeof s, "Grown-ups: %s games need a file called %s. See READ ME on the card.", sys->label, missing);
+                screen_message("Not ready yet", s, SAD);
+                show_for(4000);
+                quiet_since = plat_ms();
+                redraw = true;
+                continue;
+            } else {
                 ui_dim(120);
                 plat_present(true);
                 photos_pause();
