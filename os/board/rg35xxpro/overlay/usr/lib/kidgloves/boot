@@ -64,8 +64,9 @@ setup_card() {
 	mount -t vfat -o noatime,utf8,shortname=mixed,errors=continue "$games" /games || { trouble "mount"; return; }
 	# Loose ends fsck turned into files; the launcher repairs saves by itself.
 	[ -n "$salvaged" ] && rm -f /games/FSCK[0-9][0-9][0-9][0-9].REC
-	mkdir -p /games/Games /games/Saves /games/Logs
-	[ -e "/games/READ ME.txt" ] || cp /usr/share/kidgloves/readme.txt "/games/READ ME.txt"
+	mkdir -p /games/Games /games/Saves /games/BIOS /games/Logs
+	# Again after an update, when there is something new in it
+	cmp -s /usr/share/kidgloves/readme.txt "/games/READ ME.txt" || cp /usr/share/kidgloves/readme.txt "/games/READ ME.txt"
 }
 setup_card
 stamp "card ready"

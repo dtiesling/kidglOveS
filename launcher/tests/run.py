@@ -2,7 +2,7 @@
 """Play through the launcher on the pretend handheld and check what is on screen and on the card.
 Needs KG_CORES to point at libretro cores built for this computer. Every scenario has its own
 card, so they all run at once. Pictures are kept in KG_SHOTS if set."""
-import concurrent.futures as cf, os, shutil, struct, subprocess, sys, tempfile, zlib
+import concurrent.futures as cf, os, shutil, struct, subprocess, sys, tempfile, zipfile, zlib
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -20,7 +20,7 @@ class Card:
     def run(self, script, now=NOON, **env):
         s = self.dir / "script"
         s.write_text(script.replace("shot ", f"shot {self.dir}/") + "\nend\n")
-        e = dict(os.environ, KG_SCRIPT=str(s), KG_FONT=str(HERE / "../assets/Fredoka.ttf"), KG_CORES=CORES,
+        e = dict(os.environ, KG_SCRIPT=str(s), KG_FONT=str(HERE / "../assets/Fredoka.ttf"), KG_CORES=CORES, KG_TMP=str(self.dir),
                  KG_NOW=str(now), ASAN_OPTIONS="detect_leaks=0", UBSAN_OPTIONS="halt_on_error=0", **env)
         r = subprocess.run([str(HERE / "../kidgloves-test"), str(self.dir)], env=e, text=True, errors="replace",
                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=55)
@@ -66,6 +66,132 @@ def one_game(name, color):
         return c
     t.__name__ = "game " + name
     return t
+
+# One of each other kind: where it goes, what to put there, the emulator, and the colour it fills the screen with.
+# None: these can't fill the screen that easily, so it is enough that they run, draw something (or not), and go on.
+MORE = {
+    "Virtual Boy": ("Red Room.vb", make_roms.virtual_boy, "mednafen_vb", (240, 0, 0)),
+    "Famicom Disk System": ("Disk Day.fds", make_roms.famicom_disk, "fceumm", (190, 40, 20)),
+    "SG-1000": ("Old Friend.sg", make_roms.sg, "genesis_plus_gx", (220, 80, 80)),
+    "32X": ("Big Add-on.32x", make_roms.md, "picodrive", (255, 255, 0)),
+    "PC Engine": ("Tiny Card.pce", make_roms.pc_engine, "mednafen_pce_fast", (255, 0, 0)),
+    "Neo Geo": ("Big Cart.neo", make_roms.neo_geo, "geolith", (0, 255, 0)),
+    "Neo Geo Pocket": ("Click Stick.ngc", make_roms.neo_pocket, "mednafen_ngp", (255, 0, 0)),
+    "Atari 2600": ("Woodgrain.a26", make_roms.atari2600, "stella2014", "red"),
+    "Atari 5200": ("Trak.a52", make_roms.atari5200, "a5200", "red"),
+    "Atari 7800": ("Pro.a78", make_roms.atari7800, "prosystem", "red"),
+    "Lynx": ("Wild Cat.lnx", make_roms.lynx, "handy", (0, 255, 0)),
+    "WonderSwan": ("Sideways.ws", make_roms.wonderswan, "mednafen_wswan", (255, 255, 255)),
+    "ColecoVision": ("Green Knob.col", make_roms.coleco, "gearcoleco", (40, 200, 70)),
+    "Intellivision": ("Gold Disc.int", make_roms.intellivision, "freeintv", None),
+    "Odyssey 2": ("Keyboard.bin", lambda: bytes(2048), "o2em", None),
+    "Vectrex": ("Lines.vec", make_roms.vectrex, "vecx", None),
+}
+DISCS = {
+    "PlayStation": (make_roms.playstation, 2, 0, "pcsx_rearmed", (0, 255, 0)),
+    "Mega CD": (make_roms.mega_cd, 1, 0, "genesis_plus_gx", (255, 255, 0)),
+    "PC Engine CD": (make_roms.pc_engine_cd, 1, 300, "mednafen_pce_fast", (255, 0, 0)),
+}
+
+def played(c, id, color):
+    """Play the only game on the card, leave, and go on."""
+    c.run("wait 5\nshot shelf.ppm\npress RIGHT\npress A\nwait 400\nshot game.ppm\npress MENU\nwait 3\nshot after.ppm")
+    def right(shot):
+        p = c.pixel(shot, 320, 200)
+        return p[0] > 90 and p[0] > 1.5 * max(p[1:]) if color == "red" else color is None or near(p, color, 60)
+    assert right("game.ppm"), f"{id}: picture is {c.pixel('game.ppm', 320, 200)}\n{c.log}"
+    flat = id.replace("/", "~")
+    assert f"{flat}.state" in c.saves() and f"{flat}.loading" not in c.saves(), f"{c.saves()}\n{c.log}"
+    assert (c.dir / "Saves/recent.txt").read_text().splitlines() == [id]
+    c.run("wait 5\npress A\nwait 200\nshot again.ppm\npress MENU\nwait 3")
+    assert "going on where it was left" in c.log, f"{id}: did not pick up again\n{c.log}"
+    assert right("again.ppm"), f"{id}: picture is {c.pixel('again.ppm', 320, 200)} after going on"
+
+def other_game(system):
+    def t():
+        name, make, core, color = MORE[system]
+        c = Card(system, roms=False)
+        make_roms.bios_into(c.dir / "BIOS")
+        folder = system if name.endswith(".bin") else "Mine"           # only .bin needs the console's name on the folder
+        (c.dir / "Games" / folder).mkdir(parents=True)
+        (c.dir / "Games" / folder / name).write_bytes(make())
+        played(c, f"{folder}/{name}", color)
+        return c
+    t.__name__ = "game " + system
+    return t
+
+def disc_game(system):
+    def t():
+        make, mode, before, core, color = DISCS[system]
+        c = Card(system, roms=False)
+        make_roms.bios_into(c.dir / "BIOS")
+        make_roms.disc_into(c.dir / "Games/Mine", "Shiny", make(), mode, before)
+        played(c, "Mine/Shiny.cue", color)
+        return c
+    t.__name__ = "disc " + system
+    return t
+
+def which_console():
+    """Discs say what they are for, a folder decides when they can't, and their parts are not games."""
+    c = Card("which", roms=False)
+    g = c.dir / "Games"
+    for n, (make, mode, before, _, _) in DISCS.items(): make_roms.disc_into(g / "Discs", n, make(), mode, before)
+    make_roms.disc_into(g / "Discs", "Neo Geo CD", make_roms.neo_geo_cd(), 1)
+    make_roms.disc_into(g / "Discs", "Saturn", b"SEGA SEGASATURN ".ljust(40 * 2048, b"\0"), 1)            # not one we can play
+    (g / "Discs/Plain.iso").write_bytes(make_roms.playstation())
+    for f in ("Sega CD", "TurboGrafx-CD", "Whatever"):
+        (g / f).mkdir(); (g / f / f"{f} disc.chd").write_bytes(b"MComprHD")
+    make_roms.disc_into(g / "Two", "Two 1", make_roms.playstation(), 2)
+    make_roms.disc_into(g / "Two", "Two 2", make_roms.playstation(), 2)
+    (g / "Two/Two.m3u").write_text("#EXTM3U\r\nTwo 1.cue\r\ntwo 2.CUE\r\n")
+    for f, n in ("ATARI 2600", "Rocks.bin"), ("Genesis/Racing", "Fast.bin"), ("Mattel Intellivision", "Run.rom"), ("Stuff", "Junk.bin"), ("PlayStation", "Loose.bin"):
+        (g / f).mkdir(parents=True, exist_ok=True); (g / f / n).write_bytes(b"x" * 2048)
+    with zipfile.ZipFile(g / "ATARI 2600/Zipped.zip", "w") as z: z.writestr("zipped.bin", b"y" * 2048)
+    c.run("wait 5", KG_LIST="1")
+    got = {l.split("\t")[1]: l.split("\t")[2] for l in c.log.splitlines() if l.startswith("game\t")}
+    want = {"builtin/2048": "Built in", "Discs/PlayStation.cue": "PlayStation", "Discs/Mega CD.cue": "Mega CD", "Discs/PC Engine CD.cue": "PC Engine CD",
+            "Discs/Neo Geo CD.cue": "Neo Geo CD", "Discs/Plain.iso": "PlayStation", "Sega CD/Sega CD disc.chd": "Mega CD",
+            "TurboGrafx-CD/TurboGrafx-CD disc.chd": "PC Engine CD", "Whatever/Whatever disc.chd": "PlayStation", "Two/Two.m3u": "PlayStation",
+            "ATARI 2600/Rocks.bin": "Atari 2600", "ATARI 2600/Zipped.zip": "Atari 2600", "Genesis/Racing/Fast.bin": "Mega Drive",
+            "Mattel Intellivision/Run.rom": "Intellivision"}
+    assert got == want, "\n".join(f"{k}: {got.get(k)}, not {want.get(k)}" for k in got.keys() | want.keys() if got.get(k) != want.get(k)) + c.log
+    return c
+
+def second_disc():
+    """SELECT + L2 + R2 changes discs, and the game goes on with the one that was in."""
+    c = Card("second", roms=False)
+    g = c.dir / "Games"
+    for i in (1, 2): make_roms.disc_into(g, f"Trip {i}", make_roms.playstation(), 2)
+    (g / "Trip.m3u").write_text("Trip 1.cue\nTrip 2.cue\n")
+    c.run("wait 5\npress RIGHT\npress A\nwait 300\nshot one.ppm\nhold SELECT+L2+R2 10\nwait 20\nshot two.ppm\nwait 300\nshot later.ppm\npress MENU\nwait 3")
+    assert near(c.pixel("two.ppm", 320, 216), (0xff, 0xc8, 0x3d)), f"does not say so: {c.pixel('two.ppm', 320, 216)}\n{c.log}"
+    assert near(c.pixel("later.ppm", 320, 216), (0, 255, 0))
+    assert (c.dir / "Saves/Trip.m3u.disc").read_text() == "2\n"
+    c.run("wait 5\npress A\nwait 100\nshot again.ppm\npress MENU\nwait 3")
+    assert "Trip.m3u: disc 2" in c.log and "going on where it was left" in c.log, c.log
+    return c
+
+def missing_bios():
+    """A game that needs a file from the real console says so, and is not taken for a broken one."""
+    c = Card("bios", roms=False)
+    (c.dir / "Games").mkdir()
+    (c.dir / "Games/Knob.col").write_bytes(make_roms.coleco())
+    c.run("wait 5\npress RIGHT\npress A\nwait 5\nshot sorry.ppm\nwait 300\nshot shelf.ppm")
+    assert near(c.pixel("sorry.ppm", 320, 160), (0xef, 0x53, 0x50)), "nothing about the missing file"
+    assert not (c.dir / "Saves/recent.txt").exists() and (c.dir / "BIOS").is_dir()
+    return c
+
+def own_saves():
+    """Some emulators write saves themselves, when the game is taken out. They must end up on the card, one folder per game."""
+    if not os.path.exists(f"{CORES}/geolith_libretro.so"): return Card("own", roms=False)
+    c = Card("own", roms=False)
+    make_roms.bios_into(c.dir / "BIOS")
+    (c.dir / "Games").mkdir()
+    with zipfile.ZipFile(c.dir / "Games/Big Cart.zip", "w", zipfile.ZIP_DEFLATED) as z: z.writestr("x.neo", make_roms.neo_geo())
+    c.run("wait 5\npress RIGHT\npress A\nwait 60\npress MENU\nwait 3")
+    d = c.dir / "Saves/Big Cart.zip.files"
+    assert d.is_dir() and any(p.name.startswith("Big Cart.") for p in d.iterdir()), f"{c.saves()} {list(d.iterdir()) if d.is_dir() else ''}\n{c.log}"
+    return c
 
 def first_run():
     """A brand-new card goes straight to the games; the PIN and clock wait for a grown-up."""
@@ -336,13 +462,20 @@ GAMES = {"Colour Hop.gbc": (0, 255, 0), "Forest Walk (Demo).gb": None, "Ice Slid
 CORE = {"gb": "gambatte", "gbc": "gambatte", "zip": "gambatte", "nes": "fceumm", "gba": "mgba", "sfc": "snes9x"}
 
 def main():
-    tests = [first_run, hello, kept_covers, saves_and_resume, pulled_battery, daily_limit, bedtime, wrong_pin, parent_settings, pictures, console_marks, photos, photo_of_title, long_names, broken_games,
+    tests = [first_run, hello, kept_covers, saves_and_resume, pulled_battery, daily_limit, bedtime, wrong_pin, parent_settings, pictures, console_marks, photos, photo_of_title, long_names, broken_games, which_console, missing_bios, own_saves,
              crash_on_resume, interrupted_save, nap_and_power, empty_battery]
     skipped = []
     for n, col in GAMES.items():
         core = CORE.get(n.rsplit(".", 1)[1], "genesis_plus_gx")
         if not col: continue
         (tests.append(one_game(n, col)) if os.path.exists(f"{CORES}/{core}_libretro.so") else skipped.append(f"{n} (no {core})"))
+    for n, (_, _, core, _) in MORE.items():
+        (tests.append(other_game(n)) if os.path.exists(f"{CORES}/{core}_libretro.so") else skipped.append(f"{n} (no {core})"))
+    for n, (_, _, _, core, _) in DISCS.items():
+        (tests.append(disc_game(n)) if os.path.exists(f"{CORES}/{core}_libretro.so") else skipped.append(f"{n} (no {core})"))
+    if os.path.exists(f"{CORES}/pcsx_rearmed_libretro.so"): tests.append(second_disc)
+    only = sys.argv[1:]                                 # names of tests, to run just those
+    tests = [t for t in tests if not only or any(o in t.__name__ for o in only)]
     failed = 0
     with cf.ThreadPoolExecutor(os.cpu_count()) as ex:
         jobs = {ex.submit(t): t.__name__ for t in tests}

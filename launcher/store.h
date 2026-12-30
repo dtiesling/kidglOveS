@@ -3,11 +3,22 @@
 #define STORE_H
 #include <stdbool.h>
 #include <stddef.h>
+#include "discs.h"
 #include "policy.h"
 #include "ui.h"
 
-/* mark: the label, short enough for a corner of the cover. Empty: none */
-typedef struct { const char *ext, *core, *label, *mark; float aspect; } System;
+typedef struct {
+    const char *label;
+    const char *mark;        /* the label, short enough for a corner of the cover. Empty: none */
+    const char *core;
+    const char *exts;        /* "sfc smc" */
+    float aspect;            /* shape of the picture on the original screen, 0 = square pixels */
+    const char *folders;     /* names for a folder with its games, besides label and mark: small letters and digits only */
+    const char *needs;       /* files from the real console, in BIOS: "exec.bin grom.bin", or "a|b" if one will do */
+    Disc disc;               /* what its discs look like */
+    bool loose;              /* its games are often just called .bin or .rom: then the folder has to say */
+    bool own_saves;          /* the emulator writes saves itself, when the game is taken out */
+} System;
 
 typedef struct {
     char id[256];            /* path below Games/, or "builtin/2048" */
@@ -44,10 +55,19 @@ void library_played(const Game *g);         /* move to the front of the shelf */
 
 /* Path of one of a game's files, e.g. save_path(g, "srm", buf) */
 void save_path(const Game *g, const char *ext, char out[512]);
+/* A folder for emulators that write their saves themselves */
+void saves_folder(const Game *g, char out[512]);
+/* The folder for what "needs" is about. True: all there. If not, *missing is the first that isn't. */
+bool bios_ready(const System *s, char missing[64]);
+const char *bios_folder(void);
 Image game_picture(const Game *g, int w, int h);
 void  game_snapshot(const Game *g);         /* picture for the shelf, from fb[] */
 
-/* The game's data, unzipped if need be. *ext gets the real extension. */
+bool bios_has(const char *file);
+bool game_built_in(const Game *g);          /* there is no file */
+/* The file as it is on the card, for discs: they are too big to be loaded. */
+void game_path(const Game *g, char path[512]);
+/* The game's data, unzipped if need be. *ext gets the real extension; path is empty if it came out of a zip. */
 unsigned char *game_load(const Game *g, size_t *size, char ext[8], char path[512]);
 
 unsigned char *file_read(const char *path, size_t *size, size_t max);

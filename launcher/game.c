@@ -3,6 +3,7 @@
 #include "plat.h"
 #include "screens.h"
 #include "vendor/libretro.h"
+#include <dirent.h>
 #include <dlfcn.h>
 #include <errno.h>
 #include <math.h>
@@ -11,12 +12,15 @@
 #include <stdlib.h>
 #include <string.h>
 #include <signal.h>
+#include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
 #define SNAPSHOT_EVERY 30000               /* ms between safety copies of the game */
 #define PHOTO_AFTER 10                     /* seconds into a game its picture is taken */
 #define STUCK_AFTER 15                     /* seconds without a frame */
+#define LID_OPEN 60                        /* frames, while changing discs */
+#define NEXT_DISC (K_SELECT | K_L2 | K_R2)
 
 static struct {
     void (*init)(void), (*deinit)(void), (*run)(void), (*unload)(void);
@@ -40,7 +44,9 @@ static enum retro_pixel_format pixfmt = RETRO_PIXEL_FORMAT_0RGB1555;
 static struct retro_system_av_info av;
 static float want_aspect;
 static bool drew;
-static const char *saves_dir = "/tmp";
+static const Game *game;
+static char saves_dir[512] = "/tmp";       /* for emulators that write files of their own */
+static struct retro_disk_control_callback discs;
 
 /* ---- picture ---- */
 typedef struct { short a, b, t; } Tap;     /* blend texel a towards b by t/256 */
@@ -215,12 +221,37 @@ static void on_log(enum retro_log_level level, const char *fmt, ...)
     va_end(a);
 }
 
+/* The emulator's settings: "Colours; natural|plain|raw", the first being the usual one. Some draw nothing
+ * at all until they have been told even that. Not so these: without it they start with other colours, which
+ * look better, and games should go on looking the way they did. */
+static const char *const untold[] = { "gambatte", "mgba", "fceumm", "snes9x", "genesis_plus_gx", "2048" };
+static struct { char *key, *usual; } *usuals;
+static int nusuals;
+
+static void usuals_set(const struct retro_variable *v)
+{
+    for (int i = 0; i < nusuals; i++) { free(usuals[i].key); free(usuals[i].usual); }
+    nusuals = 0;
+    for (size_t i = 0; i < sizeof untold / sizeof *untold; i++) if (!strcmp(game->sys->core, untold[i])) return;
+    for (; v && v->key; v++) {
+        const char *p = v->value ? strstr(v->value, "; ") : NULL;
+        void *more = p ? realloc(usuals, (nusuals + 1) * sizeof *usuals) : NULL;
+        if (!more) continue;
+        usuals = more;
+        usuals[nusuals].key = strdup(v->key);
+        usuals[nusuals++].usual = strndup(p + 2, strcspn(p + 2, "|"));
+    }
+}
+
 static bool on_env(unsigned cmd, void *data)
 {
     static const char *options[][2] = {
         { "gambatte_gb_colorization", "auto" },         /* the colours a Game Boy Color would pick */
         { "gambatte_gb_bootloader", "disabled" },
         { "mgba_skip_bios", "ON" },
+        { "vb_3dmode", "anaglyph" },                    /* only the left eye's picture, in red on black: */
+        { "vb_anaglyph_preset", "disabled" },
+        { "vb_color_mode", "black & red" },
     };
     switch (cmd) {
     case RETRO_ENVIRONMENT_SET_PIXEL_FORMAT:
@@ -230,15 +261,22 @@ static bool on_env(unsigned cmd, void *data)
         *(bool *)data = true;
         return true;
     case RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY:
+        *(const char **)data = bios_folder();
+        return true;
     case RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY:
         *(const char **)data = saves_dir;
         return true;
     case RETRO_ENVIRONMENT_GET_LOG_INTERFACE:
         ((struct retro_log_callback *)data)->log = on_log;
         return true;
+    case RETRO_ENVIRONMENT_SET_DISK_CONTROL_INTERFACE:
+        discs = data ? *(struct retro_disk_control_callback *)data : (struct retro_disk_control_callback){0};
+        return true;
     case RETRO_ENVIRONMENT_GET_INPUT_BITMASKS:
         return true;
     case RETRO_ENVIRONMENT_SET_VARIABLES:
+        usuals_set(data);
+        return true;
     case RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS:
     case RETRO_ENVIRONMENT_SET_CONTROLLER_INFO:
     case RETRO_ENVIRONMENT_SET_PERFORMANCE_LEVEL:
@@ -250,8 +288,11 @@ static bool on_env(unsigned cmd, void *data)
     case RETRO_ENVIRONMENT_GET_VARIABLE: {
         struct retro_variable *v = data;
         v->value = NULL;
+        for (int i = 0; v->key && i < nusuals; i++)
+            if (!strcmp(v->key, usuals[i].key)) v->value = usuals[i].usual;
         for (size_t i = 0; v->key && i < sizeof options / sizeof *options; i++)
             if (!strcmp(v->key, options[i][0])) v->value = options[i][1];
+        if (v->key && !strcmp(v->key, "geolith_system_type")) v->value = bios_has("aes.zip") ? "aes" : "mvs";
         return v->value != NULL;
     }
     case RETRO_ENVIRONMENT_SET_GEOMETRY:
@@ -292,7 +333,6 @@ static bool core_open(const char *name)
 }
 
 /* ---- keeping progress ---- */
-static const Game *game;
 static void *sram_seen;                    /* cartridge save as last written to the card */
 
 static void sram_load(void)
@@ -361,11 +401,50 @@ static void progress_load(void)
     free(d);
 }
 
+/* ---- games on more than one disc ---- */
+static unsigned disc_count(void) { return discs.get_num_images && discs.set_image_index && discs.set_eject_state ? discs.get_num_images() : 0; }
+
+/* The game went on from a saved moment, and that may have been on the second disc. */
+static void disc_restore(void)
+{
+    char p[512];
+    size_t n;
+    save_path(game, "disc", p);
+    char *d = (char *)file_read(p, &n, 16);
+    unsigned want = d ? atoi(d) : 0;
+    free(d);
+    if (want < 2 || want > disc_count()) return;
+    discs.set_eject_state(true);
+    discs.set_image_index(want - 1);
+    discs.set_eject_state(false);
+    printf("%s: disc %u\n", game->id, want);
+}
+
+/* Opens the lid with the next disc in. Returns its number, 0 if there is only one. */
+static unsigned disc_next(void)
+{
+    char p[512], s[16];
+    unsigned n = disc_count(), at;
+    if (n < 2) return 0;
+    at = (discs.get_image_index() + 1) % n;
+    discs.set_eject_state(true);
+    discs.set_image_index(at);
+    save_path(game, "disc", p);
+    file_save_plain(p, s, snprintf(s, sizeof s, "%u\n", at + 1));
+    return at + 1;
+}
+
 /* ---- the game's own process ---- */
-static void hud(int left, long long volume_until)
+static void hud(int left, long long volume_until, unsigned disc)
 {
     char s[64];
     if (plat_ms() < volume_until) screen_volume(state.volume);
+    if (disc) {
+        snprintf(s, sizeof s, "Disc %u", disc);
+        int w = ui_text_width(s, 34) + 48;
+        ui_box((W - w) / 2, H / 2 - 28, w, 56, 28, C_SUN, 235);
+        ui_text(W / 2, H / 2 - 20, s, 34, C_INK, 0, 0);
+    }
     int over = 0;
     if (left <= 60) snprintf(s, sizeof s, "%d", left), over = 1;
     else if (left <= 300 && left > 294) snprintf(s, sizeof s, "5 more minutes!"), over = 1;
@@ -383,34 +462,52 @@ static GameEnd leave(GameEnd e, const Px *last)
     plat_audio_close();
     game_snapshot(game);
     trap(false);
+    if (disc_count()) discs.set_eject_state(false);
     progress_save(false);
     state_save(false);
+    if (game->sys->own_saves) { core.unload(); sync(); }        /* now it writes them */
     return e;
+}
+
+/* Some emulators only take files, and name their saves after them. */
+static bool unpack(const void *data, size_t size, const char *ext, char path[512])
+{
+    const char *tmp = getenv("KG_TMP"), *name = strrchr(game->id, '/');
+    char dir[256];
+    snprintf(dir, sizeof dir, "%s/game", tmp ? tmp : "/tmp");
+    mkdir(dir, 0755);
+    DIR *d = opendir(dir);                 /* this is memory: only one at a time */
+    for (struct dirent *e; d && (e = readdir(d));) {
+        snprintf(path, 512, "%s/%s", dir, e->d_name);
+        if (e->d_name[0] != '.') unlink(path);
+    }
+    if (d) closedir(d);
+    name = name ? name + 1 : game->id;
+    snprintf(path, 512, "%s/%.*s.%s", dir, (int)(strrchr(name, '.') - name), name, ext);
+    return !data || file_save_plain(path, data, size);
 }
 
 /* The game in the emulator, just switched on */
 static bool insert(void)
 {
-    char ext[8], path[512], tmp[32];
+    const System *sys = game->sys;
+    char ext[8], path[512], missing[64];
     size_t size = 0;
     struct retro_system_info si = {0};
     struct retro_game_info gi = {0};
 
-    if (!core_open(game->sys->core)) return false;
+    if (!bios_ready(sys, missing)) { printf("%s: there is no %s in BIOS\n", game->id, missing); return false; }
+    if (!core_open(sys->core)) return false;
     core.system_info(&si);
-    if (*game->sys->ext) {
+    if (sys->disc) game_path(game, path);
+    else if (!game_built_in(game)) {
         gi.data = game_load(game, &size, ext, path);
         gi.size = size;
         if (!gi.data) { printf("%s: can't read it\n", game->id); return false; }
-        if (!path[0]) {                    /* came out of a zip */
-            snprintf(tmp, sizeof tmp, "/tmp/game.%s", ext);
-            snprintf(path, sizeof path, "%s", tmp);
-            FILE *f = si.need_fullpath ? fopen(tmp, "wb") : NULL;
-            if (f) { fwrite(gi.data, 1, size, f); fclose(f); }
-        }
-        gi.path = path;
+        if (!path[0] && !unpack(si.need_fullpath ? gi.data : NULL, size, ext, path)) return false;      /* came out of a zip */
     }
-    if (!core.load(*game->sys->ext ? &gi : NULL)) { printf("%s: the emulator said no\n", game->id); return false; }
+    gi.path = path;
+    if (!core.load(game_built_in(game) ? NULL : &gi)) { printf("%s: the emulator said no\n", game->id); return false; }
     core.av_info(&av);
     want_aspect = game->sys->aspect;
     core.port_device(0, RETRO_DEVICE_JOYPAD);
@@ -423,14 +520,18 @@ static bool insert(void)
 static GameEnd play(void)
 {
     static Px clean[W * H];                /* the last picture without anything drawn over it */
+    if (game->sys->own_saves) saves_folder(game, saves_dir);
     if (!insert()) return GAME_BROKEN;
     sram_load();
+    disc_restore();
     progress_load();
     sound_on = sound_open();
 
     long long last = plat_ms(), next_frame = last * 1000, volume_until = 0, next_check = 0;
     long long next_sram = last + 10000, next_state = last + SNAPSHOT_EVERY, next_usage = last + 30000;
-    int frames = 0, ms_played = 0, left = UNLIMITED;
+    long long disc_until = 0;
+    unsigned disc = 0;
+    int frames = 0, ms_played = 0, left = UNLIMITED, lid = 0;
     unsigned swallow = ~0u;                /* buttons still down from before don't count */
     ui_clear(0, 0);
     memcpy(clean, fb, sizeof fb);
@@ -441,6 +542,13 @@ static GameEnd play(void)
         swallow &= keys_held;
         pad = keys_held & ~swallow;
         if (volume_keys(k)) volume_until = plat_ms() + 1500;
+        if ((k & NEXT_DISC) && (pad & NEXT_DISC) == NEXT_DISC && (disc = disc_next())) {
+            lid = LID_OPEN;
+            disc_until = plat_ms() + 2500;
+            swallow = ~0u;
+            pad = 0;
+        }
+        if (lid && !--lid) discs.set_eject_state(false);
 
         if (k & K_MENU) return leave(GAME_HOME, clean);
         if (k & K_POWER) {
@@ -461,7 +569,7 @@ static GameEnd play(void)
         core.run();
         if (drew) memcpy(clean, fb, sizeof fb);
         else memcpy(fb, clean, sizeof fb);
-        hud(left, volume_until);
+        hud(left, volume_until, plat_ms() < disc_until ? disc : 0);
         plat_present(false);
         play_sound();
         if (!sound_on) {                   /* nothing to pace us, so use the clock */
