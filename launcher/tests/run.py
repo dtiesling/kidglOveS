@@ -1,0 +1,306 @@
+#!/usr/bin/env python3
+"""Play through the launcher on the pretend handheld and check what is on screen and on the card.
+Needs KG_CORES to point at libretro cores built for this computer. Every scenario has its own
+card, so they all run at once. Pictures are kept in KG_SHOTS if set."""
+import concurrent.futures as cf, os, shutil, struct, subprocess, sys, tempfile, zlib
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import make_roms
+CORES = os.environ.get("KG_CORES", "/usr/lib/libretro")
+NOON = 1798718400                                   # 2026-12-31 12:00
+PARENT = "hold START+SELECT 70\nwait 5\n" + "press A\n" * 4 + "wait 5\n"     # the PIN is 5555
+
+class Card:
+    def __init__(self, name, roms=True, ini="pin=5555\n"):
+        self.name, self.dir = name, Path(tempfile.mkdtemp(prefix="kg-"))
+        if roms: make_roms_into(self.dir / "Games")
+        if ini: (self.dir / "settings.ini").write_text(ini)
+    def run(self, script, now=NOON, **env):
+        s = self.dir / "script"
+        s.write_text(script.replace("shot ", f"shot {self.dir}/") + "\nend\n")
+        e = dict(os.environ, KG_SCRIPT=str(s), KG_FONT=str(HERE / "../assets/Fredoka.ttf"), KG_CORES=CORES,
+                 KG_NOW=str(now), ASAN_OPTIONS="detect_leaks=0", UBSAN_OPTIONS="halt_on_error=0", **env)
+        r = subprocess.run([str(HERE / "../kidgloves-test"), str(self.dir)], env=e, text=True, errors="replace",
+                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=55)
+        self.log = r.stdout
+        ours = [l for l in r.stdout.splitlines() if "AddressSanitizer" in l or
+                ("runtime error" in l and "vendor/" not in l)]
+        assert not ours, "\n".join(ours[:5]) + r.stdout[-1500:]
+        assert r.returncode in (0, 77), f"exit {r.returncode}\n{r.stdout[-2000:]}"
+        return r.returncode
+    def pixel(self, shot, x=320, y=240):
+        d = (self.dir / shot).read_bytes()
+        i = len(d) - 640 * 480 * 3 + (y * 640 + x) * 3
+        return tuple(d[i:i + 3])
+    def state(self):
+        w = (self.dir / "Saves/state.txt").read_text().split()
+        return {w[i]: int(w[i + 1]) for i in range(0, len(w), 2)}
+    def saves(self): return sorted(p.name for p in (self.dir / "Saves").iterdir())
+
+def make_roms_into(d):
+    d.mkdir(parents=True)
+    subprocess.run([sys.executable, str(HERE / "make_roms.py"), str(d)], check=True)
+
+def near(got, want, tol=40): return all(abs(a - b) <= tol for a, b in zip(got, want))
+
+SHELF = ["2048", "Colour Hop.gbc", "Forest Walk (Demo).gb", "Ice Slide.sms", "Little_Red_Car (USA).nes",
+         "Orange Orchard.gba", "Pocket Party.gg", "Sunny Day.md", "Ocean, The.sfc", "Zipped Forest.zip"]
+def goto(name):                                     # the shelf is in name order until something is played
+    return "press RIGHT\n" * SHELF.index(name)
+
+def one_game(name, color):
+    def t():
+        c = Card(name)
+        c.run("wait 5\n" + goto(name) + "shot shelf.ppm\npress A\nwait 150\nshot game.ppm\npress MENU\nwait 3\nshot after.ppm")
+        assert near(c.pixel("game.ppm"), color), f"{name}: picture is {c.pixel('game.ppm')}\n{c.log}"
+        s = c.saves()
+        assert f"{name}.state" in s and f"{name}.pic" in s, s
+        assert f"{name}.loading" not in s
+        assert (c.dir / "Saves/recent.txt").read_text().splitlines() == [name]
+        assert near(c.pixel("after.ppm", 10, 470), c.pixel("shelf.ppm", 10, 470), 2), "MENU did not go straight to the shelf"
+        c.run("wait 5\npress A\nwait 60\nshot again.ppm\npress MENU\nwait 3")
+        assert "going on where it was left" in c.log, f"{name}: did not pick up again\n{c.log}"
+        assert near(c.pixel("again.ppm"), color)
+        return c
+    t.__name__ = "game " + name
+    return t
+
+def first_run():
+    """A brand-new card goes straight to the games; the PIN and clock wait for a grown-up."""
+    c = Card("first", roms=False, ini=None)
+    c.run("wait 5\nshot boot.ppm\npress A\nwait 60\npress MENU\nwait 5\nhold START+SELECT 70\nwait 5\nshot pin.ppm\n" + "press A\n" * 4 +
+          "wait 3\npress RIGHT\n" + "press A\n" * 4 + "wait 3\nshot mismatch.ppm\n" + "press A\n" * 8 +
+          "wait 5\nshot clock.ppm\npress UP\npress A\nwait 5\nshot menu.ppm\npress B\nwait 5\nshot shelf.ppm", KG_NO_CLOCK="1")
+    assert near(c.pixel("boot.ppm", 40, 150), (0xf0, 0xa5, 0x3a)), "the games are not the first thing on screen"
+    assert "pin=5555" in (c.dir / "settings.ini").read_text()
+    return c
+
+def hello():
+    """The mitten waves while the card is made ready, and not a moment longer."""
+    red, shelf = (0xef, 0x53, 0x50), (0xf0, 0xa5, 0x3a)
+    c = Card("hello", roms=False)
+    ready = c.dir / "card-ready"
+    c.run("wait 50\nshot hello.ppm", KG_READY=str(ready))
+    assert near(c.pixel("hello.ppm", 320, 110), red), "no mitten"
+    assert not (c.dir / "Saves").exists(), "the card was used before it was ready"
+    ready.write_text("ok\n")
+    c.run("wait 1\nshot shelf.ppm\nwait 3\nshot shelf.ppm", KG_READY=str(ready))
+    assert near(c.pixel("shelf.ppm", 40, 150), shelf), "still not at the games"
+    ready.write_text("trouble\n")
+    c.run("wait 5\nshot trouble.ppm\nwait 700\nshot after.ppm", KG_READY=str(ready))
+    assert near(c.pixel("trouble.ppm", 320, 90), red), "nothing about the trouble with the card"
+    assert near(c.pixel("after.ppm", 40, 150), shelf), "the games do not come after it"
+    return c
+
+def kept_covers():
+    """A cover is unpacked once. A changed picture counts."""
+    c = Card("covers", roms=False)
+    png(c.dir / "Games/2048.png", (0, 0, 255), 50, 70)
+    look = lambda: (c.run("wait 5\nshot shelf.ppm"), c.pixel("shelf.ppm", 116, 200))[1]
+    first = look()
+    assert near(first, (0, 0, 255)) and "builtin~2048.tile" in c.saves(), c.saves()
+    tile = c.dir / "Saves/builtin~2048.tile"
+    d = bytearray(tile.read_bytes()); d[-180 * 252 * 3:] = bytes((9, 99, 9)) * (180 * 252); tile.write_bytes(d)
+    assert look() == (9, 99, 9), "the kept cover is not used"
+    png(c.dir / "Games/2048.png", (255, 0, 0), 60, 84)
+    assert near(look(), (255, 0, 0)), "a new picture does not show"
+    tile.write_bytes(b"cut off")
+    assert near(look(), (255, 0, 0)), "a damaged one is in the way"
+    return c
+
+def saves_and_resume():
+    c = Card("resume")
+    # 2048: make some moves, leave with MENU, power off, start again: the same board must be there
+    c.run("wait 5\npress A\nwait 60\npress START\nwait 30\n" + "press LEFT\nwait 20\npress DOWN\nwait 20\n" * 4 +
+          "wait 60\nshot left.ppm\npress MENU\nwait 5")
+    c.run("wait 5\npress A\nwait 60\nshot back.ppm\npress MENU\nwait 5")
+    left, back = (c.dir / "left.ppm").read_bytes(), (c.dir / "back.ppm").read_bytes()
+    assert len(set(left[15:])) > 5 and left == back, "2048 did not come back as it was left"
+    # The cartridge's own save: this game adds one each time it is switched on, but not when it goes on.
+    n = "Forest Walk (Demo).gb"
+    srm = c.dir / f"Saves/{n}.srm"
+    c.run("wait 5\n" + goto(n) + "press A\nwait 200\npress MENU\nwait 5"); first = srm.read_bytes()[0]
+    c.run("wait 5\npress A\nwait 200\npress MENU\nwait 5")
+    assert srm.read_bytes()[0] == first and "going on" in c.log
+    return c
+
+def pulled_battery():
+    """Even with no goodbye at all, at most half a minute of play is lost."""
+    c = Card("pulled")
+    c.run("wait 5\npress A\nwait 60\npress START\nwait 2200")     # the script just ends, mid-game
+    assert "builtin~2048.state" in c.saves(), c.saves()
+    return c
+
+def daily_limit():
+    c = Card("daily", ini="pin=5555\nminutes_per_day=15\n")
+    (c.dir / "Saves").mkdir()
+    (c.dir / "Saves/state.txt").write_text("day 20261231 used 850 bonus 0 pass 0 volume 50 seen 0\n")
+    c.run("wait 5\nshot shelf.ppm\npress A\nwait 600\nshot countdown.ppm\nwait 2700\nshot over.ppm\n"
+          "press B\nwait 3\npress A\nwait 60\nshot still.ppm\n" + PARENT + "shot menu.ppm\npress A\nwait 3\npress B\nwait 5\n"
+          "press A\nwait 120\nshot again.ppm\npress MENU\nwait 5")
+    s = c.state()
+    assert 900 <= s["used"] <= 910 and s["bonus"] >= 900, s
+    assert c.pixel("over.ppm", 320, 200) == c.pixel("still.ppm", 320, 200)
+    assert c.pixel("again.ppm", 30, 240) != c.pixel("over.ppm", 30, 240)
+    # next morning there is time again
+    c.run("wait 5\npress A\nwait 120\npress MENU\nwait 5", now=NOON + 86400)
+    s = c.state()
+    assert s["day"] == 20270101 and s["used"] < 10 and s["bonus"] == 0, s
+    return c
+
+def bedtime():
+    c = Card("bed", ini="pin=5555\nbedtime=19:30\nwake_up=07:00\n")
+    c.run("wait 5\npress A\nwait 120\nshot playing.ppm\nwait 1500\nshot bed.ppm\n", now=NOON + 7 * 3600 + 1780)
+    assert c.pixel("bed.ppm", 10, 470) != c.pixel("playing.ppm", 10, 470)
+    c.run("wait 5\npress A\nwait 60\nshot refused.ppm", now=NOON + 11 * 3600)
+    assert c.pixel("refused.ppm", 320, 440) == c.pixel("bed.ppm", 320, 440) or near(c.pixel("refused.ppm", 10, 470), c.pixel("bed.ppm", 10, 470), 3)
+    return c
+
+def wrong_pin():
+    c = Card("pin")
+    c.run("hold START+SELECT 70\nwait 5\npress LEFT\n" + "press A\n" * 4 + "wait 3\nshot wrong.ppm\npress B\nwait 5\nshot shelf.ppm")
+    assert (c.dir / "settings.ini").read_text() == "pin=5555\n"
+    c.run("wait 5\npress START\nwait 60")               # one finger early on START + SELECT
+    assert not (c.dir / "Saves/recent.txt").exists(), "START alone started a game"
+    return c
+
+def parent_settings():
+    c = Card("parent")
+    c.run(PARENT + "press DOWN\npress RIGHT\npress RIGHT\n"            # 30 minutes
+          "press DOWN\npress RIGHT\npress RIGHT\n"                     # bedtime 5:15 pm
+          "press DOWN\npress DOWN\npress LEFT\npress LEFT\n"           # volume 50
+          "press DOWN\npress DOWN\npress A\nwait 3\npress DOWN\npress A\nwait 2\nshot hide.ppm\npress B\nwait 2\n"
+          "shot menu.ppm\npress B\nwait 5\nshot shelf.ppm")
+    ini = (c.dir / "settings.ini").read_text()
+    for want in ("minutes_per_day=30", "bedtime=17:15", "wake_up=07:00", "loudest_volume=50", "hide=Colour Hop.gbc", "pin=5555"):
+        assert want in ini, f"no {want} in\n{ini}"
+    c.run("wait 5\npress RIGHT\npress A\nwait 60")                      # second on the shelf skips the hidden one
+    assert (c.dir / "Saves/recent.txt").read_text().startswith("Forest Walk"), "hidden game still on the shelf"
+    return c
+
+def png(path, color, w=40, h=30, top=None):
+    c = lambda t, d: struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d))
+    path.parent.mkdir(exist_ok=True)
+    path.write_bytes(b"\x89PNG\r\n\x1a\n" + c(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) +
+                     c(b"IDAT", zlib.compress(b"".join(b"\0" + bytes(top if top and y < h // 5 else color) * w for y in range(h)))) + c(b"IEND", b""))
+
+def pictures():
+    """Next to the game with the same name, or anywhere in Games with the name on the shelf."""
+    c = Card("pictures")
+    g = c.dir / "Games"
+    png(g / "Colour Hop.png", (0, 255, 0))
+    png(g / "forest-walk.PNG", (0, 0, 255))
+    png(g / "Covers/The Ocean (Europe).png", (255, 0, 0))
+    png(g / "Ice.png", (255, 255, 255))                                # not "Ice Slide"
+    png(g / "2048.png", (255, 0, 255))
+    png(g / "Orange Orchard.png", (0, 200, 0), 100, 70, top=(255, 255, 255))      # a wide box
+    png(g / "Pocket Party.png", (0, 200, 0), 50, 70, top=(255, 255, 255))         # a tall one
+    (g / "Little_Red_Car (USA).png").write_bytes(b"not a picture")
+    c.run("wait 5\nshot row0.ppm\n" + "".join(f"press DOWN\nwait 3\nshot row{r}.ppm\n" for r in (1, 2, 3)))
+    def tile(i, x, y):                                                 # the row it is in was chosen
+        row = i // 3
+        return c.pixel(f"row{row}.ppm", 26 + i % 3 * 204 + x, 92 + row * 352 - max(0, min(row * 352 - 1, 982)) + y)
+    for i, want in (0, (255, 0, 255)), (1, (0, 255, 0)), (2, (0, 0, 255)), (8, (255, 0, 0)):
+        assert near(tile(i, 90, 126), want), f"{SHELF[i]}: {tile(i, 90, 126)}"
+    assert not near(tile(3, 12, 126), (255, 255, 255)), "Ice.png is not for Ice Slide"
+    assert not near(tile(4, 12, 126), (0, 0, 0)), "a broken picture hides the coloured tile"
+    for i, top, end in (5, 63 + 6, 63 + 118), (6, 4, 246):
+        assert near(tile(i, 90, top), (255, 255, 255)), f"the top of the cover of {SHELF[i]} is cut off"
+        assert near(tile(i, 90, end), (0, 200, 0)), f"the cover of {SHELF[i]} is not where it should be"
+    r, green, b = tile(5, 90, 235)
+    assert r + 40 < green < 150, f"no soft background below a wide cover: {r, green, b}"
+    return c
+
+def long_names():
+    c = Card("names", roms=False)
+    g = c.dir / "Games"; g.mkdir()
+    for n in ("A Cat", "B The Adventures of the Tiny Whale", "C" * 40): (g / f"{n}.nes").write_bytes(b"x")
+    c.run("wait 5\npress RIGHT\npress RIGHT\nwait 3\nshot names.ppm")
+    def ink(i, line):                                                  # how much text is below tile i
+        y = 92 + 252 + 13 + line * 21
+        return sum(sum(c.pixel("names.ppm", x, yy)) < 400 for yy in range(y + 5, y + 21) for x in range(18 + i * 204, 214 + i * 204))
+    assert ink(1, 0) and not ink(1, 1), "a short name takes one line"
+    assert ink(2, 0) > 200 and ink(2, 1) > 200, "a long name does not go on in a second line"
+    return c
+
+def broken_games():
+    c = Card("broken", roms=False)
+    g = c.dir / "Games"; g.mkdir()
+    (g / "Bad Zip.zip").write_bytes(b"PK\x03\x04" + b"\xff" * 400)
+    z = c.dir / "ok"; make_roms_into(z)
+    d = bytearray((z / "Zipped Forest.zip").read_bytes()); d[120] ^= 0xFF; (g / "Damaged.zip").write_bytes(d)
+    (g / "Empty.nes").write_bytes(b"")
+    (g / "Noise.nes").write_bytes(os.urandom(5000))
+    c.run("wait 5\npress RIGHT\npress A\nwait 40\nshot oops.ppm\nwait 200\npress RIGHT\npress RIGHT\npress A\nwait 250\nshot shelf.ppm")
+    return c
+
+def crash_on_resume():
+    """A saved moment that was being loaded when things went wrong must not be tried again."""
+    c = Card("trap")
+    s = c.dir / "Saves"; s.mkdir()
+    n = "Forest Walk (Demo).gb"
+    (s / f"{n}.state").write_bytes(b"junk" * 100); (s / f"{n}.loading").write_bytes(b"x")
+    c.run("wait 5\n" + goto(n) + "press A\nwait 250\nshot game.ppm\npress MENU\nwait 3")
+    assert f"{n}.state.bad" in c.saves() and f"{n}.loading" not in c.saves(), c.saves()
+    return c
+
+def interrupted_save():
+    """Whatever step of saving a power cut hits, a complete copy is found again."""
+    c = Card("cut")
+    s = c.dir / "Saves"; s.mkdir()
+    for name, files in {"a": {"": b"good", ".new": b"par"}, "b": {".new": b"good", ".old": b"prev"},
+                        "c": {"": b"", ".old": b"good"}, "d": {"": b"good", ".old": b"prev"},
+                        "e": {"": b"", ".new": b"", ".old": b"good"}, "f": {"": b"", ".new": b"good"}}.items():
+        for ext, data in files.items(): (s / f"{name}.srm{ext}").write_bytes(data)
+    (c.dir / "settings.ini").rename(c.dir / "settings.ini.old")
+    c.run("wait 5")
+    for n in "abcdef": assert (s / f"{n}.srm").read_bytes() == b"good", n
+    assert not [p for p in c.saves() if p.endswith((".new", ".old"))], c.saves()
+    assert "pin=5555" in (c.dir / "settings.ini").read_text()
+    return c
+
+def nap_and_power():
+    c = Card("nap")
+    r = c.run("wait 5\npress A\nwait 100\npress POWER\nwait 20\nshot dark.ppm\npress POWER\nwait 30\nshot awake.ppm\n"
+              "press POWER\nwait 6000\nshot never.ppm")
+    assert c.pixel("dark.ppm", 10, 10) == (0, 0, 0) and c.pixel("awake.ppm") != (0, 0, 0)
+    assert r == 0 and not (c.dir / "never.ppm").exists(), "did not power off after a long nap"
+    assert "builtin~2048.state" in c.saves()
+    return c
+
+def empty_battery():
+    c = Card("battery")
+    r = c.run("wait 5\npress A\nwait 100\nbattery 2\nwait 600\nshot never.ppm")
+    assert r == 0 and not (c.dir / "never.ppm").exists() and "builtin~2048.state" in c.saves()
+    return c
+
+GAMES = {"Colour Hop.gbc": (0, 255, 0), "Forest Walk (Demo).gb": None, "Ice Slide.sms": (0, 255, 255),
+         "Little_Red_Car (USA).nes": (190, 40, 20), "Orange Orchard.gba": (255, 130, 0), "Pocket Party.gg": (255, 0, 255),
+         "Sunny Day.md": (255, 255, 0), "Ocean, The.sfc": (0, 0, 255), "Zipped Forest.zip": (0, 255, 0)}
+CORE = {"gb": "gambatte", "gbc": "gambatte", "zip": "gambatte", "nes": "fceumm", "gba": "mgba", "sfc": "snes9x"}
+
+def main():
+    tests = [first_run, hello, kept_covers, saves_and_resume, pulled_battery, daily_limit, bedtime, wrong_pin, parent_settings, pictures, long_names, broken_games,
+             crash_on_resume, interrupted_save, nap_and_power, empty_battery]
+    skipped = []
+    for n, col in GAMES.items():
+        core = CORE.get(n.rsplit(".", 1)[1], "genesis_plus_gx")
+        if not col: continue
+        (tests.append(one_game(n, col)) if os.path.exists(f"{CORES}/{core}_libretro.so") else skipped.append(f"{n} (no {core})"))
+    failed = 0
+    with cf.ThreadPoolExecutor(os.cpu_count()) as ex:
+        jobs = {ex.submit(t): t.__name__ for t in tests}
+        for j in cf.as_completed(jobs):
+            try:
+                c = j.result(); print("ok   ", jobs[j])
+                if os.environ.get("KG_SHOTS"):
+                    for p in c.dir.glob("*.ppm"):
+                        shutil.copy(p, Path(os.environ["KG_SHOTS"]) / f"{jobs[j].replace(' ', '_')}-{p.name}")
+                shutil.rmtree(c.dir)
+            except Exception as e:
+                failed += 1; print("FAIL ", jobs[j], "\n     ", type(e).__name__, str(e)[:2500])
+    for s in skipped: print("SKIP ", s)
+    sys.exit(bool(failed))
+if __name__ == "__main__": main()

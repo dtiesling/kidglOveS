@@ -1,0 +1,35 @@
+// SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+/*
+ * Copyright (C) 2024 Ryan Walklin <ryan@testtoast.com>.
+ * Copyright (C) 2024 Chris Morgan <macroalpha82@gmail.com>.
+ */
+
+#include "sun50i-h700-anbernic-rg35xx-plus.dts"
+
+/ {
+	model = "Anbernic RG35XX Pro";
+	compatible = "anbernic,rg35xx-pro", "allwinner,sun50i-h700";
+	rocknix-dt-id = "sun50i-h700-anbernic-rg35xx-pro";
+};
+
+&joypad {
+	amux-count = <4>;
+};
+
+/* The bootloader picks 1.1 V for LPDDR4 or 1.2 V for LPDDR3. Leave it as it is. */
+&reg_dcdc3 {
+	regulator-min-microvolt = <1100000>;
+	regulator-max-microvolt = <1200000>;
+};
+
+/*
+ * The kernel has no HDMI driver, and the display waits for every part that is
+ * switched on here. With HDMI on, the built-in screen would stay black.
+ */
+&hdmi {
+	status = "disabled";
+};
+
+&ahub1_mach_hdmi {
+	status = "disabled";
+};

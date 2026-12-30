@@ -1,0 +1,22 @@
+#!/bin/sh
+# Keeps the launcher going. It exits with 0 when it is time to power off.
+export KG_READY=/tmp/card-ready	# says hello until this is there; see "boot"
+/usr/bin/kidgloves /games >>/tmp/launcher.log 2>&1
+status=$?
+tail -c 200000 /tmp/launcher.log > /games/Logs/launcher.txt 2>/dev/null
+if [ $status = 0 ]; then
+	killall late-log 2>/dev/null
+	cd /
+	for led in /sys/class/leds/*; do echo 0 > "$led/brightness"; done 2>/dev/null
+	sync
+	umount /games || mount -o remount,ro /games
+	poweroff -f
+	sleep 60
+fi
+echo "launcher stopped with status $status" >>/tmp/launcher.log
+dmesg | tail -n 60 >> /games/Logs/launcher.txt 2>/dev/null
+sync
+# The red light says "look in Logs" when it won't stay up.
+echo x >> /tmp/restarts
+[ $(wc -l < /tmp/restarts) -gt 5 ] && { for l in /sys/class/leds/red*; do echo 1 > $l/brightness; done; sleep 10; }
+sleep 1

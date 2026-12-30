@@ -1,0 +1,3 @@
+source "$BR2_EXTERNAL_KIDGLOVES_PATH/package/rocknix-joypad/Config.in"
+source "$BR2_EXTERNAL_KIDGLOVES_PATH/package/libretro-cores/Config.in"
+source "$BR2_EXTERNAL_KIDGLOVES_PATH/package/kidgloves/Config.in"

@@ -1,0 +1,58 @@
+For tools/usb-boot.py --log only: a restart into USB recovery mode that keeps the memory on, so
+that the kernel's log can be read. For Trusted Firmware 2.12.0. Not for the image.
+
+--- a/plat/allwinner/common/sunxi_native_pm.c
++++ b/plat/allwinner/common/sunxi_native_pm.c
+@@ -51,9 +51,52 @@
+ 	psci_power_down_wfi();
+ }
+ 
++/*
++ * For tools/usb-boot.py --log. The registers of the clock chip keep their contents over any
++ * restart: [7] 2 = send only this core to the boot ROM, so that memory stays on; [1] progress.
++ */
++#define KG_MARK(n)	(0x07000100 + 4 * (n))
++
++static void kg_restart_with_memory(void)
++{
++	int i;
++
++	if (mmio_read_32(KG_MARK(7)) != 2)
++		return;
++	mmio_write_32(KG_MARK(1), 0x31);
++	dcsw_op_all(DCCISW);
++	/* The boot ROM expects a chip fresh from reset. Interrupts first... */
++	mmio_write_32(SUNXI_GICC_BASE, 0);
++	mmio_write_32(SUNXI_GICD_BASE, 0);
++	for (i = 0; i < 8; i++) {
++		mmio_write_32(SUNXI_GICD_BASE + 0x080 + 4 * i, 0);
++		mmio_write_32(SUNXI_GICD_BASE + 0x180 + 4 * i, ~0U);
++		mmio_write_32(SUNXI_GICD_BASE + 0x280 + 4 * i, ~0U);
++		mmio_write_32(SUNXI_GICD_BASE + 0x380 + 4 * i, ~0U);
++	}
++	for (i = 0; i < 64; i++)
++		mmio_write_32(SUNXI_GICD_BASE + 0x400 + 4 * i, 0);
++	/* ...then USB off, and the buses back on the crystal. Memory has its own clock. */
++	mmio_write_32(SUNXI_CCU_BASE + 0xa8c, 0);
++	mmio_write_32(SUNXI_CCU_BASE + 0xa70, 0);
++	mmio_write_32(SUNXI_CCU_BASE + 0x510, 0);
++	mmio_write_32(SUNXI_CCU_BASE + 0x51c, 0);
++	mmio_write_32(SUNXI_CCU_BASE + 0x520, 0);
++	mmio_write_32(SUNXI_CCU_BASE + 0x524, 0);
++	mmio_write_32(SUNXI_R_CPUCFG_BASE + 0x1c0, 0);	/* or it resumes the old FEL code */
++	mmio_write_32(SUNXI_R_CPUCFG_BASE + 0x1c4, 0);
++	mmio_write_32(KG_MARK(1), 0x33);
++	dsbsy();
++	write_rmr_el3(RMR_EL3_RR_BIT);
++	isb();
++	while (1)
++		wfi();
++}
++
+ static void __dead2 sunxi_system_reset(void)
+ {
+ 	gicv2_cpuif_disable();
++	kg_restart_with_memory();
+ 
+ 	/* Reset the whole system when the watchdog times out */
+ 	mmio_write_32(SUNXI_WDOG0_CFG_REG, 1);

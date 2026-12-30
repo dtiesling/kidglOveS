@@ -1,0 +1,137 @@
+#!/usr/bin/env python3
+"""Boot the finished SD card image in QEMU and use it like a parent and a child would.
+The kernel, the system and the card are the real ones. The board is not: this says nothing
+about the H700's bootloader, panel, buttons, sound or battery."""
+import json, os, shutil, socket, subprocess, sys, tempfile, time
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent / "launcher/tests"))
+import make_roms
+IMAGES = Path(sys.argv[1]).resolve()
+SHOTS = Path(os.environ.get("KG_SHOTS") or tempfile.mkdtemp(prefix="kg-qemu-"))
+WORK = Path(tempfile.mkdtemp(prefix="kg-vm-"))
+CARD = WORK / "card.img"
+
+class VM:
+    def __init__(self, name):
+        self.name = name
+        self.log = open(SHOTS / f"{name}-serial.txt", "w")
+        sock = WORK / f"{name}.qmp"
+        self.p = subprocess.Popen(["qemu-system-aarch64", "-M", "virt", "-cpu", "cortex-a53", "-smp", "4", "-m", "1G",
+            "-display", "none", "-serial", "stdio", "-monitor", "none", "-qmp", f"unix:{sock},server=on,wait=off",
+            "-kernel", str(IMAGES / "Image"), "-initrd", str(IMAGES / "system.zst"),
+            "-append", "console=ttyAMA0 loglevel=4 vt.global_cursor_default=0 panic=-1", "-no-reboot",
+            "-global", "virtio-mmio.force-legacy=false",
+            "-drive", f"if=none,id=card,format=raw,file={CARD}", "-device", "virtio-blk-device,drive=card",
+            "-device", "virtio-gpu-device,xres=640,yres=480", "-device", "virtio-keyboard-device"],
+            stdin=subprocess.DEVNULL, stdout=self.log, stderr=subprocess.STDOUT)
+        for _ in range(100):
+            try:
+                self.s = socket.socket(socket.AF_UNIX); self.s.connect(str(sock)); break
+            except OSError: time.sleep(0.1)
+        self.f = self.s.makefile("r")
+        self.f.readline(); self.cmd("qmp_capabilities")
+    def cmd(self, c, **a):
+        self.s.sendall((json.dumps({"execute": c, "arguments": a}) + "\n").encode())
+        while True:
+            r = json.loads(self.f.readline())
+            if "return" in r: return r["return"]
+            if "error" in r: raise RuntimeError(r["error"])
+    def key(self, *keys, ms=80, wait=0.35):
+        self.cmd("send-key", keys=[{"type": "qcode", "data": k} for k in keys], **{"hold-time": ms})
+        time.sleep(ms / 1000 + wait)
+    def shot(self, name):
+        p = SHOTS / f"{self.name}-{name}.ppm"
+        self.cmd("screendump", filename=str(p))
+        for _ in range(50):
+            if p.exists() and p.stat().st_size > 640 * 480 * 3: break
+            time.sleep(0.05)
+        return p
+    def pixel(self, name, x, y):
+        d = self.shot(name).read_bytes()
+        assert d.split(None, 3)[1:3] == [b"640", b"480"], d[:20]
+        i = len(d) - 640 * 480 * 3 + (y * 640 + x) * 3
+        return tuple(d[i:i + 3])
+    def until(self, what, x, y, color, seconds, name):
+        end = time.time() + seconds
+        while time.time() < end:
+            assert self.p.poll() is None, f"{self.name}: the machine stopped early"
+            try:
+                got = self.pixel(name, x, y)
+                if all(abs(a - b) < 24 for a, b in zip(got, color)): return
+            except (AssertionError, OSError): got = None
+            time.sleep(0.4)
+        raise AssertionError(f"{self.name}: never saw {what} (last {got})")
+    def gone(self, seconds):
+        try: self.p.wait(seconds)
+        except subprocess.TimeoutExpired: self.p.kill(); raise AssertionError(f"{self.name}: did not power off")
+
+TILE_2048, PAPER = (240, 165, 58), (250, 248, 239)       # PAPER: 2048's own background
+
+def part2():
+    """Where the games partition starts, straight from the partition table."""
+    with open(CARD, "rb") as f: t = f.read(512)[446:510]
+    e = [t[i:i + 16] for i in range(0, 64, 16)]
+    assert e[1][4] == 0x0C and not any(e[2]) and not any(e[3]), t.hex()
+    start, size = (int.from_bytes(e[1][i:i + 4], "little") * 512 for i in (8, 12))
+    assert start >= 100 << 20 and size > 1800 << 20, f"games partition: {size >> 20} MB at {start >> 20} MB"
+    return start
+def mtools(cmd, *a):
+    return subprocess.check_output([cmd, "-i", f"{CARD}@@{part2()}", *a], text=True, errors="replace")
+
+def turn_off(vm):
+    vm.key("ret", "shift_r", ms=2500, wait=1)
+    for _ in range(4): vm.key("x")
+    vm.key("up"); vm.shot("menu"); vm.key("x")
+    vm.gone(20)
+
+try:
+    t0 = time.time()
+    shutil.copy(IMAGES / "kidgloves-rg35xxpro.img", CARD)
+    os.truncate(CARD, 2 << 30)                              # as if written to a 2 GB card
+    vm = VM("first")
+    vm.until("the games", 40, 150, TILE_2048, 90, "shelf")
+    print(f"ok    first start: straight to the games after {time.time() - t0:.0f} s")
+    vm.key("x", wait=4); vm.shot("game")
+    vm.key("esc", wait=2); vm.until("the games again", 116, 135, PAPER, 10, "after")
+    print("ok    played, MENU went back to the games")
+    vm.key("ret", "shift_r", ms=2500, wait=1); vm.shot("pin")
+    for _ in range(8): vm.key("x")                          # make the PIN 5555
+    vm.key("esc", wait=1)
+    turn_off(vm)
+    print("ok    PIN made, turned off")
+    files = mtools("mdir", "-/", "-b", "::")
+    for f in ("Games", "settings.ini", "state.txt", "builtin~2048.state", "boot.txt", "READ ME.txt"):
+        assert f in files, f"{f} is not on the card:\n{files}"
+    assert "pin=5555" in mtools("mtype", "::settings.ini")
+    print("ok    games partition made, files where they should be")
+
+    rom = WORK / "Colour Hop.gbc"; rom.write_bytes(make_roms.gb(True))
+    gba = WORK / "Orange Orchard.gba"; gba.write_bytes(make_roms.gba())
+    mtools("mcopy", str(rom), "::Games/"); mtools("mcopy", str(gba), "::Games/")
+    t0 = time.time(); vm = VM("second")
+    vm.until("the games", 116, 135, PAPER, 90, "shelf")
+    print(f"ok    second start: shelf after {time.time() - t0:.0f} s")
+    vm.key("right"); vm.key("x"); vm.until("green game", 320, 240, (0, 255, 0), 15, "gbc")
+    vm.key("esc", wait=2)
+    vm.key("right"); vm.key("right"); vm.key("x"); vm.until("orange game", 320, 240, (255, 132, 0), 15, "gba")
+    vm.key("esc", wait=2)
+    print("ok    added games play")
+    # cut the power with the card in use: the next start must repair it and keep everything
+    vm.p.kill(); vm.p.wait()
+    vm = VM("third")
+    vm.until("the games", 116, 217, (255, 132, 0), 90, "shelf")
+    turn_off(vm)
+    log = mtools("mtype", "::Logs/boot.txt")
+    assert "checking the card" in log, log[:1500]
+    assert "Truncating" not in log, log[:2500]
+    for f in ("Orange Orchard.gba.state", "Colour Hop.gbc.state", "builtin~2048.state", "Colour Hop.gbc.srm"):
+        assert f in mtools("mdir", "-/", "-b", "::"), f"{f} was lost"
+    assert not any(l.endswith((".new", ".old", ".REC")) for l in mtools("mdir", "-/", "-b", "::").split("\n"))
+    assert "TROUBLE" not in log and "first start" not in log
+    print("ok    power cut: card repaired, nothing lost")
+finally:
+    if os.environ.get("KG_KEEP"): shutil.copy(CARD, os.environ["KG_KEEP"])
+    shutil.rmtree(WORK, ignore_errors=True)
+    print("pictures and serial logs:", SHOTS)

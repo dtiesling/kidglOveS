@@ -1,0 +1,84 @@
+#!/bin/sh
+# Runs once at start-up, next to the launcher, which waits for /tmp/card-ready. The system
+# itself lives in memory; the card holds only the files it was started from and the partition
+# with games and saves.
+exec >/tmp/boot.log 2>&1 </dev/null
+stamp() { read up rest < /proc/uptime; echo "$up s: $*"; }
+stamp "kidglOveS $(cat /etc/kidgloves-version)"
+
+# Whatever happens below, the launcher must not wait for ever.
+state=ok
+ready() { [ -e /tmp/card-ready ] || { echo $state > /tmp/card-ready.new; mv /tmp/card-ready.new /tmp/card-ready; }; }
+trap ready EXIT
+trouble() { stamp "TROUBLE: $*"; state=trouble; mount -t tmpfs tmpfs /games; }
+
+# The card we were started from, by label: a second card is never touched.
+boot=
+for try in $(seq 300); do
+	boot=$(blkid -L KGBOOT) && break
+	sleep 0.03
+done
+stamp "card found: $boot"
+
+byte() { dd if="$1" bs=1 skip="$2" count=1 2>/dev/null | hexdump -e '1/1 "%d"'; }
+
+setup_card() {
+	[ -n "$boot" ] || { trouble "no KGBOOT partition"; return; }
+	case $boot in
+		*p1) disk=${boot%p1}; games=${disk}p2 ;;
+		*1)  disk=${boot%1};  games=${disk}2 ;;
+		*)   trouble "odd boot partition $boot"; return ;;
+	esac
+	# What the second partition is for, from the table itself: 0 = there is none yet. Its
+	# device file is no sign, it can show up a moment after that of the first.
+	type=$(byte "$disk" 466)
+	echo "card $disk, $(cat /sys/class/block/${disk##*/}/size) sectors, games partition type $type"
+	[ -n "$type" ] || { trouble "can't read the partition table"; return; }
+
+	# First start: use the rest of the card for games. The partition is marked
+	# "Linux" (83) until it has been formatted, so an interrupted first start is
+	# finished next time, and one that was ever finished is never formatted again.
+	if [ "$type" = 0 ]; then
+		echo "first start: making the games partition"
+		# Say where: left to itself sfdisk picks the small gap before the system.
+		sys=/sys/class/block/${boot##*/}
+		start=$(($(cat $sys/start) + $(cat $sys/size)))
+		echo "start=$start, type=83" | sfdisk --append --no-reread "$disk" || { trouble "sfdisk"; return; }
+		blockdev --rereadpt "$disk"
+		type=131
+	fi
+	for try in $(seq 250); do [ -b "$games" ] && break; sleep 0.02; done
+	if [ "$type" = 131 ]; then		# 83 in hexadecimal
+		mkfs.fat -F 32 -n KIDGLOVES "$games" || { trouble "mkfs"; return; }
+		sync
+		sfdisk --no-reread --part-type "$disk" 2 c || { trouble "part-type"; return; }
+		sync
+	fi
+
+	# Only check the card if it was not put away properly (FAT "dirty" bit).
+	if [ "$(byte "$games" 65)" != 0 ]; then
+		echo "checking the card"
+		fsck.fat -a -w "$games"
+		salvaged=1
+	fi
+	mount -t vfat -o noatime,utf8,shortname=mixed,errors=continue "$games" /games || { trouble "mount"; return; }
+	# Loose ends fsck turned into files; the launcher repairs saves by itself.
+	[ -n "$salvaged" ] && rm -f /games/FSCK[0-9][0-9][0-9][0-9].REC
+	mkdir -p /games/Games /games/Saves /games/Logs
+	[ -e "/games/READ ME.txt" ] || cp /usr/share/kidgloves/readme.txt "/games/READ ME.txt"
+}
+setup_card
+stamp "card ready"
+ready
+
+# Logs go to the card, since nobody has a serial cable. Not before the games are on screen:
+# the launcher needs the card now.
+if cd /games/Logs 2>/dev/null; then
+	mv -f boot.txt boot-previous.txt 2>/dev/null
+	mv -f launcher.txt launcher-previous.txt 2>/dev/null
+	cd /
+	sleep 3
+	{ cat /tmp/boot.log; dmesg; } > /games/Logs/boot.txt; sync
+	/usr/lib/kidgloves/late-log </dev/null &
+fi
+exit 0

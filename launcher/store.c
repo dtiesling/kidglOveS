@@ -1,0 +1,624 @@
+#define _GNU_SOURCE
+#include "store.h"
+#include "plat.h"
+#include <ctype.h>
+#include <dirent.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <strings.h>
+#include <sys/stat.h>
+#include <sys/wait.h>
+#include <unistd.h>
+#include <zlib.h>
+
+#define MAX_ROM (64u << 20)
+
+Settings settings;
+State state;
+Game *games;
+int ngames;
+static char root[200];
+
+/* aspect: shape of the picture on the original screen, 0 = square pixels */
+static const System systems[] = {
+    { "gb",  "gambatte", "Game Boy", 0 },
+    { "gbc", "gambatte", "Game Boy Color", 0 },
+    { "gba", "mgba", "Game Boy Advance", 0 },
+    { "nes", "fceumm", "NES", 4.f / 3 },
+    { "sfc", "snes9x", "Super Nintendo", 4.f / 3 },
+    { "smc", "snes9x", "Super Nintendo", 4.f / 3 },
+    { "md",  "genesis_plus_gx", "Mega Drive", 4.f / 3 },
+    { "gen", "genesis_plus_gx", "Mega Drive", 4.f / 3 },
+    { "smd", "genesis_plus_gx", "Mega Drive", 4.f / 3 },
+    { "sms", "genesis_plus_gx", "Master System", 4.f / 3 },
+    { "gg",  "genesis_plus_gx", "Game Gear", 0 },
+};
+static const System builtin = { "", "2048", "Built in", 0 };
+#define NSYS (sizeof systems / sizeof *systems)
+
+static const System *system_for(const char *file)
+{
+    const char *dot = strrchr(file, '.');
+    for (size_t i = 0; dot && i < NSYS; i++)
+        if (!strcasecmp(dot + 1, systems[i].ext)) return &systems[i];
+    return NULL;
+}
+
+/* ---- files ---- */
+static pid_t writer;
+
+void file_wait(void)
+{
+    if (writer > 0) while (waitpid(writer, NULL, 0) < 0 && errno == EINTR) {}
+    writer = 0;
+}
+
+unsigned char *file_read(const char *path, size_t *size, size_t max)
+{
+    struct stat st;
+    int fd = open(path, O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return NULL;
+    unsigned char *d = NULL;
+    if (!fstat(fd, &st) && S_ISREG(st.st_mode) && st.st_size > 0 && (size_t)st.st_size <= max)
+        d = malloc(st.st_size + 1);
+    size_t got = 0;
+    while (d && got < (size_t)st.st_size) {
+        ssize_t r = read(fd, d + got, st.st_size - got);
+        if (r <= 0) { free(d); d = NULL; break; }
+        got += r;
+    }
+    close(fd);
+    if (d) { d[got] = 0; *size = got; }
+    return d;
+}
+
+static bool write_all(const char *path, const void *data, size_t n, bool sync)
+{
+    int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+    bool ok = fd >= 0;
+    for (size_t done = 0; ok && done < n;) {
+        ssize_t w = write(fd, (const char *)data + done, n - done);
+        if (w <= 0) ok = false; else done += w;
+    }
+    if (ok && sync) ok = !fsync(fd) && !syncfs(fd);
+    if (fd >= 0) close(fd);
+    if (!ok) perror(path);
+    return ok;
+}
+
+/* FAT keeps names and contents apart and writes them in any order, so renaming over a file
+ * can lose both the old and the new one if the power goes. Instead every step is on the card
+ * before the next begins, and at every moment one of the three names is a complete copy. */
+static bool replace(const char *path, const void *data, size_t n)
+{
+    char fresh[600], old[600], dir[600];
+    snprintf(fresh, sizeof fresh, "%s.new", path);
+    snprintf(old, sizeof old, "%s.old", path);
+    snprintf(dir, sizeof dir, "%s", path);
+    *strrchr(dir, '/') = 0;
+    if (!write_all(fresh, data, n, true)) { unlink(fresh); return false; }
+    int fd = open(dir, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    bool had = access(path, F_OK) == 0;
+    if (had) { rename(path, old); syncfs(fd); }
+    bool ok = !rename(fresh, path);
+    if (!ok) perror(path);
+    syncfs(fd);
+    if (had && ok) unlink(old);
+    if (fd >= 0) close(fd);
+    return ok;
+}
+
+static bool has_content(const char *path)
+{
+    struct stat st;
+    return stat(path, &st) == 0 && st.st_size > 0;
+}
+
+/* Finish what a power cut interrupted. */
+static void repair(const char *dir)
+{
+    struct dirent *e;
+    for (int pass = 0; pass < 2; pass++) {              /* a .new is at least as good as a .old */
+        const char *ext = pass ? ".old" : ".new";
+        DIR *d = opendir(dir);
+        while (d && (e = readdir(d))) {
+            char from[600], to[600];
+            size_t n = strlen(e->d_name);
+            if (n < 5 || strcmp(e->d_name + n - 4, ext)) continue;
+            snprintf(from, sizeof from, "%s/%s", dir, e->d_name);
+            snprintf(to, sizeof to, "%s/%.*s", dir, (int)n - 4, e->d_name);
+            if (has_content(to) || !has_content(from)) { unlink(from); continue; }
+            printf("put back %s\n", to);
+            unlink(to);
+            sync();
+            rename(from, to);
+            sync();
+        }
+        if (d) closedir(d);
+    }
+}
+
+bool file_save_plain(const char *path, const void *data, size_t n)
+{
+    return write_all(path, data, n, false);
+}
+
+bool file_save(const char *path, const void *data, size_t n, bool background)
+{
+    file_wait();
+    if (background && (writer = fork()) == 0) {
+        alarm(30);
+        _exit(replace(path, data, n) ? 0 : 1);
+    }
+    if (background && writer > 0) return true;
+    writer = 0;
+    return replace(path, data, n);
+}
+
+/* ---- settings and state ---- */
+static int clamp(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
+
+static int parse_time(const char *s)
+{
+    int h, m;
+    return sscanf(s, "%d:%d", &h, &m) == 2 ? clamp(h * 60 + m, 0, 1439) : 0;
+}
+
+static char *hidden;                        /* "\nid\nid\n" */
+
+static bool is_hidden(const char *id)
+{
+    char k[300];
+    snprintf(k, sizeof k, "\n%s\n", id);
+    return hidden && strstr(hidden, k);
+}
+
+static void settings_load(void)
+{
+    char p[300];
+    size_t n;
+    settings = (Settings){ .limits = { 0, 0, 0 }, .max_volume = 70, .brightness = 60 };
+    snprintf(p, sizeof p, "%s/settings.ini", root);
+    char *d = (char *)file_read(p, &n, 1 << 20), *save, *dst;
+    dst = hidden = calloc(1, d ? n + 3 : 3);
+    *dst++ = '\n';
+    for (char *l = d ? strtok_r(d, "\r\n", &save) : NULL; l; l = strtok_r(NULL, "\r\n", &save)) {
+        char *v = strchr(l, '=');
+        if (l[0] == '#' || !v) continue;
+        *v++ = 0;
+        if (!strcmp(l, "pin") && strlen(v) == 4 && strspn(v, "0123456789") == 4) strcpy(settings.pin, v);
+        else if (!strcmp(l, "minutes_per_day")) settings.limits.daily_min = clamp(atoi(v), 0, 1440);
+        else if (!strcmp(l, "bedtime")) settings.limits.bed_start = parse_time(v);
+        else if (!strcmp(l, "wake_up")) settings.limits.bed_end = parse_time(v);
+        else if (!strcmp(l, "loudest_volume")) settings.max_volume = clamp(atoi(v), 10, 100);
+        else if (!strcmp(l, "brightness")) settings.brightness = clamp(atoi(v), 10, 100);
+        else if (!strcmp(l, "hide")) dst += sprintf(dst, "%s\n", v);
+    }
+    free(d);
+}
+
+void settings_save(void)
+{
+    char p[300], *out;
+    size_t n;
+    FILE *f = open_memstream(&out, &n);
+    const Limits *l = &settings.limits;
+    fprintf(f, "# kidglOveS settings. Forgot the PIN? It is right here, or delete the line to pick a new one.\r\n");
+    if (settings.pin[0]) fprintf(f, "pin=%s\r\n", settings.pin);
+    fprintf(f, "# 0 = no limit\r\nminutes_per_day=%d\r\n", l->daily_min);
+    fprintf(f, "# 24-hour clock. The same time twice = no bedtime\r\nbedtime=%02d:%02d\r\nwake_up=%02d:%02d\r\n",
+            l->bed_start / 60, l->bed_start % 60, l->bed_end / 60, l->bed_end % 60);
+    fprintf(f, "loudest_volume=%d\r\nbrightness=%d\r\n", settings.max_volume, settings.brightness);
+    for (int i = 0; i < ngames; i++) if (games[i].hidden) fprintf(f, "hide=%s\r\n", games[i].id);
+    fclose(f);
+    snprintf(p, sizeof p, "%s/settings.ini", root);
+    file_save(p, out, n, false);
+    free(out);
+}
+
+void state_load(void)
+{
+    char p[300];
+    size_t n;
+    State s = { .volume = 60 };
+    snprintf(p, sizeof p, "%s/Saves/state.txt", root);
+    char *d = (char *)file_read(p, &n, 4096);
+    if (d) sscanf(d, "day %d used %d bonus %d pass %lld volume %d seen %lld", &s.usage.day, &s.usage.used_sec,
+                  &s.usage.bonus_sec, &s.usage.bed_pass_until, &s.volume, &s.last_seen);
+    free(d);
+    s.volume = clamp(s.volume, 0, 100);
+    state = s;
+}
+
+void state_save(bool background)
+{
+    char p[300], b[256];
+    Now n;
+    plat_now(&n);
+    state.last_seen = n.epoch;
+    int len = snprintf(b, sizeof b, "day %d used %d bonus %d pass %lld volume %d seen %lld\n", state.usage.day,
+                       state.usage.used_sec, state.usage.bonus_sec, state.usage.bed_pass_until, state.volume, state.last_seen);
+    snprintf(p, sizeof p, "%s/Saves/state.txt", root);
+    file_save(p, b, len, background);
+}
+
+/* ---- zip: enough to pull one game out ---- */
+static unsigned rd16(const unsigned char *p) { return p[0] | p[1] << 8; }
+static unsigned rd32(const unsigned char *p) { return rd16(p) | (unsigned)rd16(p + 2) << 16; }
+
+/* Calls the first entry whose name is a known kind of game. Returns its place in the directory. */
+static const unsigned char *zip_find(const unsigned char *z, size_t n, char *name, size_t name_max)
+{
+    if (n < 22) return NULL;
+    size_t e = n - 22, stop = n > 65557 ? n - 65557 : 0;
+    while (rd32(z + e) != 0x06054b50) if (e-- == stop) return NULL;
+    size_t at = rd32(z + e + 16);
+    for (unsigned i = rd16(z + e + 10); i; i--) {
+        if (at + 46 > n || rd32(z + at) != 0x02014b50) return NULL;
+        unsigned nl = rd16(z + at + 28);
+        if (at + 46 + nl > n) return NULL;
+        if (nl < name_max) {
+            memcpy(name, z + at + 46, nl);
+            name[nl] = 0;
+            if (system_for(name)) return z + at;
+        }
+        at += 46 + nl + rd16(z + at + 30) + rd16(z + at + 32);
+    }
+    return NULL;
+}
+
+static unsigned char *zip_extract(const unsigned char *z, size_t n, const unsigned char *ent, size_t *size)
+{
+    size_t csize = rd32(ent + 20), usize = rd32(ent + 24), at = rd32(ent + 42);
+    unsigned method = rd16(ent + 10);
+    if (usize == 0 || usize > MAX_ROM || at + 30 > n) return NULL;
+    at += 30 + rd16(z + at + 26) + rd16(z + at + 28);
+    if (at > n || csize > n - at) return NULL;
+    unsigned char *out = malloc(usize);
+    bool ok = false;
+    if (out && method == 0 && csize == usize) {
+        memcpy(out, z + at, usize);
+        ok = true;
+    } else if (out && method == 8) {
+        z_stream s = { .next_in = (unsigned char *)z + at, .avail_in = csize, .next_out = out, .avail_out = usize };
+        ok = inflateInit2(&s, -15) == Z_OK;
+        if (ok) { ok = inflate(&s, Z_FINISH) == Z_STREAM_END && s.total_out == usize; inflateEnd(&s); }
+    }
+    if (ok && crc32(0, out, usize) != rd32(ent + 16)) ok = false;
+    if (!ok) { free(out); return NULL; }
+    *size = usize;
+    return out;
+}
+
+/* Only the end of the file is needed to see what is inside. */
+static const System *zip_system(const char *path)
+{
+    size_t n;
+    char name[256];
+    unsigned char *z = file_read(path, &n, MAX_ROM);
+    const System *s = z && zip_find(z, n, name, sizeof name) ? system_for(name) : NULL;
+    free(z);
+    return s;
+}
+
+unsigned char *game_load(const Game *g, size_t *size, char ext[8], char path[512])
+{
+    snprintf(path, 512, "%s/Games/%s", root, g->id);
+    snprintf(ext, 8, "%s", g->sys->ext);
+    unsigned char *d = file_read(path, size, MAX_ROM);
+    const char *dot = strrchr(path, '.');
+    if (!d || !dot || strcasecmp(dot, ".zip")) return d;
+    char name[256];
+    const unsigned char *ent = zip_find(d, *size, name, sizeof name);
+    unsigned char *rom = ent ? zip_extract(d, *size, ent, size) : NULL;
+    free(d);
+    path[0] = 0;
+    return rom;
+}
+
+/* ---- library ---- */
+static void pretty_name(const char *file, char *out, size_t max)
+{
+    char b[256];
+    snprintf(b, sizeof b, "%s", file);
+    char *dot = strrchr(b, '.');
+    if (dot) *dot = 0;
+    char *tag = strpbrk(b, "([");           /* "(USA) [!]" */
+    if (tag && tag > b) *tag = 0;
+    for (char *p = b; *p; p++) if (*p == '_') *p = ' ';
+    size_t n = strlen(b);
+    while (n && b[n - 1] == ' ') b[--n] = 0;
+    char *the = strstr(b, ", The");         /* "Legend of X, The - Y" */
+    if (the && (!the[5] || the[5] == ' ')) {
+        *the = 0;
+        snprintf(out, max, "The %.120s%.100s", b, the + 5);
+    } else snprintf(out, max, "%.127s", b);
+}
+
+static void add_game(const char *id, const char *name, const System *s)
+{
+    if (ngames % 64 == 0) {
+        Game *g = realloc(games, (ngames + 64) * sizeof *g);
+        if (!g) return;
+        games = g;
+    }
+    Game *g = &games[ngames++];
+    snprintf(g->id, sizeof g->id, "%s", id);
+    snprintf(g->name, sizeof g->name, "%s", name);
+    g->sys = s;
+    g->hidden = is_hidden(id);
+}
+
+/* Every picture in Games/, for those whose name isn't exactly that of the game. */
+static char (*pics)[256];
+static int npics;
+
+static bool is_picture(const char *file)
+{
+    const char *dot = strrchr(file, '.');
+    return dot && (!strcasecmp(dot, ".png") || !strcasecmp(dot, ".jpg") || !strcasecmp(dot, ".jpeg"));
+}
+
+static void add_picture(const char *id)
+{
+    if (npics % 64 == 0) {
+        void *p = realloc(pics, (npics + 64) * sizeof *pics);
+        if (!p) return;
+        pics = p;
+    }
+    snprintf(pics[npics++], sizeof *pics, "%s", id);
+}
+
+/* The same letters and digits: "Super Mario Bros." and "super_mario_bros" */
+static bool same_name(const char *a, const char *b)
+{
+    for (bool any = false;; a++, b++, any = true) {
+        while (*a && !(*a & 0x80) && !isalnum((unsigned char)*a)) a++;
+        while (*b && !(*b & 0x80) && !isalnum((unsigned char)*b)) b++;
+        if (!*a || !*b) return any && *a == *b;
+        if (tolower((unsigned char)*a) != tolower((unsigned char)*b)) return false;
+    }
+}
+
+static void scan(const char *sub, int depth)
+{
+    char dir[512];
+    struct dirent *e;
+    snprintf(dir, sizeof dir, "%s/Games%s%s", root, *sub ? "/" : "", sub);
+    DIR *d = opendir(dir);
+    while (d && (e = readdir(d))) {
+        char id[256], path[800], name[128];
+        struct stat st;
+        if (e->d_name[0] == '.') continue;
+        if (snprintf(id, sizeof id, "%s%s%s", sub, *sub ? "/" : "", e->d_name) >= (int)sizeof id) continue;
+        snprintf(path, sizeof path, "%s/%s", dir, e->d_name);
+        if (stat(path, &st)) continue;
+        if (S_ISDIR(st.st_mode)) { if (depth < 5) scan(id, depth + 1); continue; }
+        if (is_picture(e->d_name)) { add_picture(id); continue; }
+        const char *dot = strrchr(e->d_name, '.');
+        const System *s = dot && !strcasecmp(dot, ".zip") ? zip_system(path) : system_for(e->d_name);
+        if (!s) continue;
+        pretty_name(e->d_name, name, sizeof name);
+        add_game(id, name, s);
+    }
+    if (d) closedir(d);
+}
+
+static int by_name(const void *a, const void *b)
+{
+    const Game *x = a, *y = b;
+    int c = strcasecmp(x->name, y->name);
+    return c ? c : strcmp(x->id, y->id);
+}
+
+static void to_front(const char *id, int place)
+{
+    for (int i = place; i < ngames; i++) {
+        if (strcmp(games[i].id, id)) continue;
+        Game g = games[i];
+        memmove(games + place + 1, games + place, (i - place) * sizeof g);
+        games[place] = g;
+        return;
+    }
+}
+
+#define RECENT 6
+
+static int recent_read(char ids[RECENT][256])
+{
+    char p[300], *save;
+    size_t n;
+    int k = 0;
+    snprintf(p, sizeof p, "%s/Saves/recent.txt", root);
+    char *d = (char *)file_read(p, &n, 8192);
+    for (char *l = d ? strtok_r(d, "\n", &save) : NULL; l && k < RECENT; l = strtok_r(NULL, "\n", &save))
+        snprintf(ids[k++], 256, "%s", l);
+    free(d);
+    return k;
+}
+
+void library_scan(void)
+{
+    char ids[RECENT][256];
+    ngames = npics = 0;
+    add_game("builtin/2048", "2048", &builtin);
+    scan("", 0);
+    qsort(games, ngames, sizeof *games, by_name);
+    for (int i = recent_read(ids) - 1; i >= 0; i--) to_front(ids[i], 0);
+}
+
+void library_played(const Game *g)
+{
+    char ids[RECENT][256], out[RECENT * 260], p[300], id[256];
+    int k = recent_read(ids);
+    snprintf(id, sizeof id, "%s", g->id);
+    int n = snprintf(out, sizeof out, "%s\n", id), kept = 1;
+    for (int i = 0; i < k && kept < RECENT; i++)
+        if (strcmp(ids[i], id)) { n += snprintf(out + n, sizeof out - n, "%s\n", ids[i]); kept++; }
+    snprintf(p, sizeof p, "%s/Saves/recent.txt", root);
+    file_save_plain(p, out, n);
+    to_front(id, 0);
+}
+
+void save_path(const Game *g, const char *ext, char out[512])
+{
+    char flat[256];
+    snprintf(flat, sizeof flat, "%s", g->id);
+    for (char *p = flat; *p; p++) if (*p == '/') *p = '~';
+    snprintf(out, 512, "%s/Saves/%s.%s", root, flat, ext);
+}
+
+/* ---- pictures ---- */
+#define SNAP_W (W / 2)
+#define SNAP_H (H / 2)
+
+void game_snapshot(const Game *g)
+{
+    static uint16_t s[SNAP_W * SNAP_H];
+    char p[512];
+    for (int y = 0; y < SNAP_H; y++)
+        for (int x = 0; x < SNAP_W; x++) {
+            Px c = fb[y * 2 * W + x * 2];
+            s[y * SNAP_W + x] = (c >> 8 & 0xf800) | (c >> 5 & 0x07e0) | (c >> 3 & 0x1f);
+        }
+    save_path(g, "pic", p);
+    file_save_plain(p, s, sizeof s);
+}
+
+static Image shrink(Image im, int w, int h)
+{
+    /* Draw it into a corner of the screen buffer and lift it back out. */
+    static Px keep[W * H];
+    if (!im.px) return im;
+    memcpy(keep, fb, sizeof fb);
+    ui_image(&im, 0, 0, w, h, 0);
+    ui_free_image(&im);
+    im = (Image){ w, h, malloc(w * h * sizeof(Px)) };
+    for (int y = 0; im.px && y < h; y++) memcpy(im.px + y * w, fb + y * W, w * sizeof(Px));
+    memcpy(fb, keep, sizeof fb);
+    return im;
+}
+
+/* A cover in one piece. What it leaves free is filled with a dark blur of itself. */
+static Image fit(Image im, int w, int h)
+{
+    enum { BW = 8, BH = 6 };
+    static Px keep[W * H];
+    Px blur[BH][BW];
+    int fw = w, fh = im.px ? im.h * w / im.w : 0;
+    if (fh > h) { fh = h; fw = im.w * h / im.h; }
+    /* Nearly the right shape: fill the tile. A sliver would be no use either. */
+    if (!im.px || (fw * 8 >= w * 7 && fh * 8 >= h * 7) || fw < w / 6 || fh < h / 6) return shrink(im, w, h);
+    memcpy(keep, fb, sizeof fb);
+    ui_image(&im, 0, 0, BW, BH, 0);
+    for (int y = 0; y < BH; y++) memcpy(blur[y], fb + y * W, sizeof blur[y]);
+    for (int y = 0; y < h; y++)
+        for (int x = 0; x < w; x++) {
+            int u = x * (BW - 1) * 256 / w, v = y * (BH - 1) * 256 / h, a = u & 255, b = v & 255;
+            const Px *t = &blur[v >> 8][u >> 8], *l = t + BW;
+            Px out = 0;
+            for (int c = 0; c < 24; c += 8) {
+                int top = (t[0] >> c & 255) * (256 - a) + (t[1] >> c & 255) * a;
+                int low = (l[0] >> c & 255) * (256 - a) + (l[1] >> c & 255) * a;
+                out |= (Px)(((top >> 8) * (256 - b) + (low >> 8) * b) * 9 >> 12) << c;     /* 9/16 as bright */
+            }
+            fb[y * W + x] = out;
+        }
+    ui_image(&im, (w - fw) / 2, (h - fh) / 2, fw, fh, 0);
+    ui_free_image(&im);
+    im = (Image){ w, h, malloc(w * h * sizeof(Px)) };
+    for (int y = 0; im.px && y < h; y++) memcpy(im.px + y * w, fb + y * W, w * sizeof(Px));
+    memcpy(fb, keep, sizeof fb);
+    return im;
+}
+
+/* Unpacking a big cover takes the handheld a good part of a second, so the finished tile is kept
+ * next to the saves. It counts only for the very same file, size and date. */
+typedef struct { char what[8]; int w, h; long long size, changed; unsigned file; int spare; } TileHead;
+
+static Image cover(const Game *g, const char *file, int w, int h)
+{
+    TileHead want = { .what = "kgtile1", .w = w, .h = h };
+    char p[512];
+    struct stat st;
+    size_t n, all = sizeof want + (size_t)w * h * 3;
+    if (stat(file, &st)) return (Image){0};
+    want.size = st.st_size;
+    want.changed = st.st_mtime;
+    want.file = 2166136261u;
+    for (const char *c = file; *c; c++) want.file = (want.file ^ (unsigned char)*c) * 16777619u;
+
+    save_path(g, "tile", p);
+    unsigned char *d = file_read(p, &n, all);
+    if (d && n == all && !memcmp(d, &want, sizeof want)) {
+        Image im = { w, h, malloc((size_t)w * h * sizeof(Px)) };
+        unsigned char *c = d + sizeof want;
+        for (int i = 0; im.px && i < w * h; i++, c += 3) im.px[i] = (Px)c[0] << 16 | c[1] << 8 | c[2];
+        free(d);
+        return im.px ? im : (Image){0};
+    }
+    free(d);
+
+    Image im = ui_load_image(file);
+    if (im.px) im = fit(im, w, h);
+    if (im.px && (d = malloc(all))) {
+        unsigned char *c = d + sizeof want;
+        memcpy(d, &want, sizeof want);
+        for (int i = 0; i < w * h; i++, c += 3) { c[0] = im.px[i] >> 16; c[1] = im.px[i] >> 8; c[2] = im.px[i]; }
+        file_save_plain(p, d, all);
+        free(d);
+    }
+    return im;
+}
+
+Image game_picture(const Game *g, int w, int h)
+{
+    static const char *ext[] = { "png", "jpg", "jpeg", "PNG", "JPG" };
+    char p[600];
+    size_t n;
+    for (int i = 0; i < 5; i++) {
+        snprintf(p, sizeof p, "%s/Games/%s", root, g->id);
+        char *dot = strrchr(p, '.');
+        if (!dot || dot < strrchr(p, '/')) break;
+        snprintf(dot + 1, p + sizeof p - dot - 1, "%s", ext[i]);
+        if (access(p, R_OK)) continue;
+        Image im = cover(g, p, w, h);
+        if (im.px) return im;
+    }
+    for (int i = 0; i < npics; i++) {
+        const char *file = strrchr(pics[i], '/');
+        char name[128];
+        pretty_name(file ? file + 1 : pics[i], name, sizeof name);
+        if (!same_name(name, g->name)) continue;
+        snprintf(p, sizeof p, "%s/Games/%s", root, pics[i]);
+        Image im = cover(g, p, w, h);
+        if (im.px) return im;
+    }
+    save_path(g, "pic", p);
+    uint16_t *s = (uint16_t *)file_read(p, &n, 1 << 20);
+    Image im = {0};
+    if (s && n == SNAP_W * SNAP_H * 2 && (im.px = malloc(SNAP_W * SNAP_H * sizeof(Px)))) {
+        im.w = SNAP_W;
+        im.h = SNAP_H;
+        for (int i = 0; i < SNAP_W * SNAP_H; i++)
+            im.px[i] = (s[i] & 0xf800) << 8 | (s[i] & 0x07e0) << 5 | (s[i] & 0x1f) << 3;
+    }
+    free(s);
+    return shrink(im, w, h);
+}
+
+void store_init(const char *r)
+{
+    char p[300];
+    snprintf(root, sizeof root, "%s", r);
+    snprintf(p, sizeof p, "%s/Games", root); mkdir(p, 0755);
+    snprintf(p, sizeof p, "%s/Saves", root); mkdir(p, 0755);
+    repair(root);
+    snprintf(p, sizeof p, "%s/Saves", root); repair(p);
+    settings_load();
+    state_load();
+    library_scan();
+}
