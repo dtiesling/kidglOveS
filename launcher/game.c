@@ -10,10 +10,12 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <signal.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
 #define SNAPSHOT_EVERY 30000               /* ms between safety copies of the game */
+#define PHOTO_AFTER 10                     /* seconds into a game its picture is taken */
 #define STUCK_AFTER 15                     /* seconds without a frame */
 
 static struct {
@@ -386,20 +388,20 @@ static GameEnd leave(GameEnd e, const Px *last)
     return e;
 }
 
-static GameEnd play(void)
+/* The game in the emulator, just switched on */
+static bool insert(void)
 {
-    static Px clean[W * H];                /* the last picture without anything drawn over it */
     char ext[8], path[512], tmp[32];
     size_t size = 0;
     struct retro_system_info si = {0};
     struct retro_game_info gi = {0};
 
-    if (!core_open(game->sys->core)) return GAME_BROKEN;
+    if (!core_open(game->sys->core)) return false;
     core.system_info(&si);
     if (*game->sys->ext) {
         gi.data = game_load(game, &size, ext, path);
         gi.size = size;
-        if (!gi.data) { printf("%s: can't read it\n", game->id); return GAME_BROKEN; }
+        if (!gi.data) { printf("%s: can't read it\n", game->id); return false; }
         if (!path[0]) {                    /* came out of a zip */
             snprintf(tmp, sizeof tmp, "/tmp/game.%s", ext);
             snprintf(path, sizeof path, "%s", tmp);
@@ -408,13 +410,20 @@ static GameEnd play(void)
         }
         gi.path = path;
     }
-    if (!core.load(*game->sys->ext ? &gi : NULL)) { printf("%s: the emulator said no\n", game->id); return GAME_BROKEN; }
+    if (!core.load(*game->sys->ext ? &gi : NULL)) { printf("%s: the emulator said no\n", game->id); return false; }
     core.av_info(&av);
     want_aspect = game->sys->aspect;
     core.port_device(0, RETRO_DEVICE_JOYPAD);
     printf("%s: %ux%u %.2f fps %.0f Hz\n", game->id, av.geometry.base_width, av.geometry.base_height,
            av.timing.fps, av.timing.sample_rate);
     if (av.timing.fps < 1) av.timing.fps = 60;
+    return true;
+}
+
+static GameEnd play(void)
+{
+    static Px clean[W * H];                /* the last picture without anything drawn over it */
+    if (!insert()) return GAME_BROKEN;
     sram_load();
     progress_load();
     sound_on = sound_open();
@@ -502,4 +511,83 @@ GameEnd game_play(const Game *g)
     if (WIFEXITED(st) && WEXITSTATUS(st) <= GAME_BROKEN) return WEXITSTATUS(st);
     printf("%s: stopped by signal %d\n", g->id, WIFSIGNALED(st) ? WTERMSIG(st) : 0);
     return GAME_BROKEN;
+}
+
+/* ---- pictures for games without one ---- */
+static pid_t photographer;
+
+/* Called twice a second. Many games start to play by themselves after a while, and the title is then
+ * caught sliding away. So: the last picture that is nearly the same as the one before it. */
+static bool stood_still(Px *still)
+{
+    static Px before[W * H];
+    int moved = 0, plain = 0;
+    for (int i = 0; i < W * H; i++) {
+        moved += fb[i] != before[i];
+        plain += fb[i] == fb[W * H / 2 + W / 2];
+    }
+    memcpy(before, fb, sizeof before);
+    if (moved > W * H / 50 || plain == W * H) return false;        /* a blinking coin is fine, an empty screen isn't */
+    memcpy(still, fb, sizeof before);
+    return true;
+}
+
+static Photo take_photo(pid_t launcher, int w, int h)
+{
+    alarm(PHOTO_AFTER * 6);
+    nice(19);                              /* the shelf comes first */
+    if (game_picture(game, w, h).px) return PHOTO_NOT_NEEDED;
+    if (!insert()) return PHOTO_FAILED;
+    ui_clear(0, 0);
+    drew = false;
+    long long start = plat_ms();
+    static Px still[W * H];
+    int frames = (int)(PHOTO_AFTER * av.timing.fps), half = (int)(av.timing.fps / 2), from = 0;
+    if (half < 1) half = 1;
+    for (int i = 1; i <= frames; i++) {
+        core.run();
+        in_n = 0;                          /* nobody listens */
+        if (i % half == 0 && stood_still(still)) from = i;
+        while (plat_ms() < start + (long long)(i * 1000 / av.timing.fps)) {
+            if (getppid() != launcher) return PHOTO_FAILED;
+            usleep(2000);
+        }
+    }
+    if (!drew || getppid() != launcher) return PHOTO_FAILED;
+    if (from) memcpy(fb, still, sizeof fb);            /* never still: as it is now */
+    game_snapshot(game);
+    printf("%s: took its picture after %lld ms, from %d ms\n", game->id, plat_ms() - start,
+           (int)((from ? from : frames) * 1000 / av.timing.fps));
+    return PHOTO_TAKEN;
+}
+
+void photo_start(const Game *g, int w, int h)
+{
+    pid_t launcher = getpid();
+    photo_stop();
+    fflush(stdout);
+    photographer = fork();
+    if (photographer) return;
+    game = g;
+    Photo p = take_photo(launcher, w, h);
+    fflush(stdout);
+    _exit(p);
+}
+
+Photo photo_check(void)
+{
+    int st;
+    if (photographer <= 0) return PHOTO_FAILED;
+    pid_t r = waitpid(photographer, &st, WNOHANG);
+    if (r == 0 || (r < 0 && errno == EINTR)) return PHOTO_BUSY;
+    photographer = 0;
+    return r > 0 && WIFEXITED(st) && WEXITSTATUS(st) < PHOTO_FAILED ? (Photo)WEXITSTATUS(st) : PHOTO_FAILED;
+}
+
+void photo_stop(void)
+{
+    if (photographer <= 0) return;
+    kill(photographer, SIGKILL);
+    while (waitpid(photographer, NULL, 0) < 0 && errno == EINTR) {}
+    photographer = 0;
 }

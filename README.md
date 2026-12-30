@@ -12,14 +12,17 @@ pictures and not much else. Pick one, press A, play. Press MENU to go back to th
 ## What it does
 
 **For kids**
-- One shelf for all consoles, with the last games played in front. No menus, no settings, no labels.
+- One shelf for all consoles, with the last games played in front. No menus and no settings,
+  just a small mark on each cover for the console it is for.
 - Every game saves itself and goes on exactly where it was left. There are no saves to manage.
 - MENU saves and goes straight back to the games.
 - A gentle countdown before time is up. Games are saved first.
+- A game without a picture gets one by itself: while nobody is playing, it runs unseen for ten
+  seconds and its title screen, or whatever else stood still last, goes on the shelf.
 
 **For grown-ups** (hold START + SELECT for a second; nothing on screen gives this away)
 - Minutes per day, bedtime and wake-up time, and "15 more minutes".
-- Loudest volume, brightness, and which games are on the shelf.
+- Loudest volume, brightness, and which games are on the shelf, listed with their console.
 - Offline by construction: the kernel has no networking in it at all.
 
 **Built to be mistreated**

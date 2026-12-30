@@ -6,13 +6,15 @@
 #include "policy.h"
 #include "ui.h"
 
-typedef struct { const char *ext, *core, *label; float aspect; } System;
+/* mark: the label, short enough for a corner of the cover. Empty: none */
+typedef struct { const char *ext, *core, *label, *mark; float aspect; } System;
 
 typedef struct {
     char id[256];            /* path below Games/, or "builtin/2048" */
     char name[128];
     const System *sys;
     bool hidden;
+    bool looked;             /* for a picture, since switching on */
 } Game;
 
 typedef struct {

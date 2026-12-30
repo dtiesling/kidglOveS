@@ -199,14 +199,21 @@ static void panel(int y, int n, int step)
     for (int i = 1; i < n; i++) ui_box(40, y + i * step - 1, W - 80, 1, 0, C_LINE, 255);
 }
 
-/* dir: the arrows change it */
-static void row(int y, bool on, const char *left, const char *right, bool dir)
+/* The left half of a row: made smaller, then put on two lines, to stay within room */
+static void row_name(int y, bool on, const char *left, int room)
 {
     if (on) ui_box(26, y - 1, W - 52, 36, 14, C_MITTEN, 255);
-    int room = right ? 330 : 550, size = 25, end = W - 42;
+    int size = 25;
     while (size > 18 && ui_text_width(left, size) > room) size--;
     if (size > 18) ui_text(42, y + 4 + (25 - size) / 2, left, size, on ? C_WHITE : C_INK, -1, 0);
     else ui_text_wrap(42, y - 1, left, 18, on ? C_WHITE : C_INK, -1, room);
+}
+
+/* dir: the arrows change it */
+static void row(int y, bool on, const char *left, const char *right, bool dir)
+{
+    int end = W - 42;
+    row_name(y, on, left, right ? 330 : 550);
     if (!right) return;
     if (on && dir) {
         ui_text(end, y + 4, ">", 25, C_WHITE, 1, 0);
@@ -284,8 +291,13 @@ static void games_screen(void)
         heading("Games on the shelf", NULL);
         int shown = ngames < 8 ? ngames : 8;
         panel(62, shown, 45);
-        for (int i = top; i < ngames && i < top + 8; i++)
-            row(62 + 4 + (i - top) * 45, i == at, games[i].name, games[i].hidden ? "Hidden" : "On the shelf", false);
+        for (int i = top; i < ngames && i < top + 8; i++) {
+            int y = 62 + 4 + (i - top) * 45;
+            Px soft = i == at ? C_WHITE : C_SOFT;
+            row_name(y, i == at, games[i].name, 255);
+            ui_text(308, y + 8, games[i].sys->label, 18, soft, -1, 150);
+            ui_text(W - 42, y + 5, games[i].hidden ? "Hidden" : "On the shelf", 23, soft, 1, 0);
+        }
         screen_button(screen_button(28, 444, "A", "Show or hide"), 444, "B", "Done");
         plat_present(true);
         plat_sleep(5);

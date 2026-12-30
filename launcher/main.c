@@ -8,15 +8,16 @@
 
 #define COLS 3
 #define COL_W 204
-#define ROW_H 352
-#define ROWS 3                             /* one whole row, and a peek at those above and below */
+#define ROW_H 235
+#define ROWS 4                             /* as many as can be in sight at once, if only in part */
 #define TOP 92                             /* room for the name above the first row */
 #define PAGE (COLS * 2)
 #define SLOTS (COLS * ROWS)
-#define TILE_W 180                         /* 5:7, the shape of most game boxes */
-#define TILE_H 252
+#define TILE_W 180                         /* 4:3, the shape of the screen and so of its pictures */
+#define TILE_H 135
 #define ROW_NEEDS (TILE_H + 62)            /* with the yellow frame and two lines of name */
 #define GLIDE 150                          /* ms from one row to the next */
+#define PHOTO_QUIET 1500                   /* ms without a button before looking for missing pictures */
 #define NAP_AFTER 180000                   /* ms without a button on the shelf */
 
 static int shelf[4096], nshelf;            /* the games that aren't hidden */
@@ -40,10 +41,10 @@ static void draw_plain(const Game *game, int x, int y)
         ui_box(x, y, TILE_W, TILE_H, 18, 0xf0a53a, 255);
         for (int i = 0; i < 4; i++) {
             char d[2] = { "2048"[i], 0 };
-            int bx = mx - 69 + i % 2 * 72, by = y + TILE_H / 2 - 69 + i / 2 * 72;
-            ui_box(bx, by + 4, 66, 66, 15, 0xb87414, 110);
-            ui_box(bx, by, 66, 66, 15, i % 3 ? 0xffe3a6 : C_WHITE, 255);
-            ui_text(bx + 33, by + 5, d, 54, 0xa9630a, 0, 0);
+            int bx = mx - 55 + i % 2 * 57, by = y + TILE_H / 2 - 56 + i / 2 * 57;
+            ui_box(bx, by + 3, 53, 53, 13, 0xb87414, 110);
+            ui_box(bx, by, 53, 53, 13, i % 3 ? 0xffe3a6 : C_WHITE, 255);
+            ui_text(bx + 26, by + 4, d, 43, 0xa9630a, 0, 0);
         }
         return;
     }
@@ -58,18 +59,27 @@ static void draw_plain(const Game *game, int x, int y)
         ui_circle(x + TILE_W - 38, y + 40, 18, light, 90);
         break;
     case 1:
-        for (int i = 0; i < 4; i++) ui_circle(mx, y + TILE_H + 24, 122 - i * 22, light, 30);
+        for (int i = 0; i < 4; i++) ui_circle(mx, y + TILE_H + 24, 104 - i * 19, light, 30);
         break;
     default:
         ui_circle(x + 30, y + 34, 40, light, 36);
-        ui_circle(x + 152, y + 62, 20, light, 50);
-        ui_circle(x + 148, y + TILE_H - 26, 48, light, 36);
-        ui_circle(x + 34, y + TILE_H - 44, 16, light, 50);
+        ui_circle(x + 152, y + 40, 16, light, 50);
+        ui_circle(x + 148, y + TILE_H - 14, 38, light, 36);
+        ui_circle(x + 34, y + TILE_H - 42, 12, light, 50);
     }
     ui_clip(0, 0, 0, 0, 0);
     char first[5] = { game->name[0] };
     for (int i = 1; i < 4 && (game->name[i] & 0xc0) == 0x80; i++) first[i] = game->name[i];
-    ui_text(mx, y + 56, first, 124, C_WHITE, 0, 0);
+    ui_text(mx, y + 14, first, 96, C_WHITE, 0, 0);
+}
+
+/* Which console it is for, small in the bottom corner of the cover */
+static void draw_mark(const char *mark, int x, int y)
+{
+    if (!*mark) return;
+    int w = ui_text_width(mark, 16) + 16;
+    ui_box(x + 8, y + TILE_H - 30, w, 22, 11, C_INK, 215);
+    ui_text(x + 8 + w / 2, y + TILE_H - 28, mark, 16, C_WHITE, 0, 0);
 }
 
 static void draw_tile(int g, int x, int y, bool on, float peek)
@@ -90,6 +100,7 @@ static void draw_tile(int g, int x, int y, bool on, float peek)
     }
     if (pic[slot].im.px) ui_image(&pic[slot].im, x, y, TILE_W, TILE_H, 18);
     else draw_plain(game, x, y);
+    draw_mark(game->sys->mark, x, y);
     ui_text_wrap(x + TILE_W / 2, y + TILE_H + 13, game->name, 23, on ? C_INK : C_SOFT, 0, COL_W - 12);
 }
 
@@ -118,6 +129,37 @@ static void draw_shelf(int at, int scroll, float peek)
         ui_text(W / 2, 352, "A grown-up can add some", 25, C_SOFT, 0, 0);
     }
     if (batt >= 0 && batt <= 15 && !charging) screen_battery(W - 70, 16, batt, charging);
+}
+
+static int photo_of = -1;                  /* place in games[] */
+
+/* Before the games change places, and when the handheld should rest. That game gets another go later. */
+static void photos_pause(void)
+{
+    photo_stop();
+    photo_of = -1;
+}
+
+/* Takes pictures of the games on the shelf that have none, one after the other. True: there is a new one. */
+static bool photos(bool quiet)
+{
+    bool fresh = false;
+    if (photo_of >= 0) {
+        Photo p = photo_check();
+        if (p == PHOTO_BUSY) return false;
+        games[photo_of].looked = true;
+        if (p == PHOTO_TAKEN)
+            for (int i = 0; i < SLOTS; i++) if (pic[i].game == photo_of) { pic[i].tried = false; fresh = true; }
+        photo_of = -1;
+    }
+    for (int i = 0; quiet && i < nshelf; i++) {
+        Game *g = &games[shelf[i]];
+        if (g->looked || !*g->sys->ext) continue;          /* 2048 brings its own */
+        photo_start(g, TILE_W, TILE_H);
+        photo_of = shelf[i];
+        break;
+    }
+    return fresh;
 }
 
 static void show_for(int ms)
@@ -162,6 +204,7 @@ int main(int argc, char **argv)
         show_for(8000);
     }
     shelf_build();
+    atexit(photo_stop);
 
     int at = 0, scroll = 0, scroll_from = 0, scroll_to = 0, combo = 0, held_dir = 0, last_batt = -1;
     long long quiet_since = plat_ms(), moved = -GLIDE, volume_until = 0, next_look = 0;
@@ -196,6 +239,7 @@ int main(int argc, char **argv)
             continue;
         }
         if ((k & K_POWER) || now - quiet_since > NAP_AFTER) {
+            photos_pause();
             state_save(false);
             if (!nap()) return 0;
             quiet_since = plat_ms();
@@ -221,6 +265,7 @@ int main(int argc, char **argv)
             else {
                 ui_dim(120);
                 plat_present(true);
+                photos_pause();
                 library_played(&games[shelf[at]]);   /* moves it to games[0] */
                 state_save(false);
                 GameEnd e = game_play(&games[0]);
@@ -239,6 +284,7 @@ int main(int argc, char **argv)
             }
         } else if (asked_time_up && (k & (K_B | K_MENU))) { asked_time_up = false; redraw = true; }
 
+        if (photos(now - quiet_since > PHOTO_QUIET)) redraw = true;
         if (volume_until && now >= volume_until) { volume_until = 0; redraw = true; state_save(false); }
         if (redraw) {
             float t = (plat_ms() - moved) / (float)GLIDE;

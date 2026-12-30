@@ -102,7 +102,7 @@ def kept_covers():
     first = look()
     assert near(first, (0, 0, 255)) and "builtin~2048.tile" in c.saves(), c.saves()
     tile = c.dir / "Saves/builtin~2048.tile"
-    d = bytearray(tile.read_bytes()); d[-180 * 252 * 3:] = bytes((9, 99, 9)) * (180 * 252); tile.write_bytes(d)
+    d = bytearray(tile.read_bytes()); d[-180 * 135 * 3:] = bytes((9, 99, 9)) * (180 * 135); tile.write_bytes(d)
     assert look() == (9, 99, 9), "the kept cover is not used"
     png(c.dir / "Games/2048.png", (255, 0, 0), 60, 84)
     assert near(look(), (255, 0, 0)), "a new picture does not show"
@@ -195,22 +195,76 @@ def pictures():
     png(g / "Covers/The Ocean (Europe).png", (255, 0, 0))
     png(g / "Ice.png", (255, 255, 255))                                # not "Ice Slide"
     png(g / "2048.png", (255, 0, 255))
-    png(g / "Orange Orchard.png", (0, 200, 0), 100, 70, top=(255, 255, 255))      # a wide box
+    png(g / "Orange Orchard.png", (0, 200, 0), 100, 50, top=(255, 255, 255))      # a wide box
     png(g / "Pocket Party.png", (0, 200, 0), 50, 70, top=(255, 255, 255))         # a tall one
     (g / "Little_Red_Car (USA).png").write_bytes(b"not a picture")
     c.run("wait 5\nshot row0.ppm\n" + "".join(f"press DOWN\nwait 3\nshot row{r}.ppm\n" for r in (1, 2, 3)))
     def tile(i, x, y):                                                 # the row it is in was chosen
         row = i // 3
-        return c.pixel(f"row{row}.ppm", 26 + i % 3 * 204 + x, 92 + row * 352 - max(0, min(row * 352 - 1, 982)) + y)
+        return c.pixel(f"row{row}.ppm", 26 + i % 3 * 204 + x, 92 + row * 235 - max(0, min(row * 235 - 59, 514)) + y)
     for i, want in (0, (255, 0, 255)), (1, (0, 255, 0)), (2, (0, 0, 255)), (8, (255, 0, 0)):
         assert near(tile(i, 90, 126), want), f"{SHELF[i]}: {tile(i, 90, 126)}"
     assert not near(tile(3, 12, 126), (255, 255, 255)), "Ice.png is not for Ice Slide"
     assert not near(tile(4, 12, 126), (0, 0, 0)), "a broken picture hides the coloured tile"
-    for i, top, end in (5, 63 + 6, 63 + 118), (6, 4, 246):
+    for i, top, end in (5, 22 + 6, 22 + 84), (6, 4, 130):
         assert near(tile(i, 90, top), (255, 255, 255)), f"the top of the cover of {SHELF[i]} is cut off"
         assert near(tile(i, 90, end), (0, 200, 0)), f"the cover of {SHELF[i]} is not where it should be"
-    r, green, b = tile(5, 90, 235)
+    r, green, b = tile(5, 90, 125)
     assert r + 40 < green < 150, f"no soft background below a wide cover: {r, green, b}"
+    return c
+
+def console_marks():
+    """A small mark in the corner of the cover says which console. 2048 has none."""
+    c = Card("marks", roms=False)
+    g = c.dir / "Games"
+    for n in ("2048", "A Cat", "B Dog"): png(g / f"{n}.png", (255, 255, 0))
+    for n in ("A Cat.nes", "B Dog.sfc"): (g / n).write_bytes(b"x")
+    c.run("wait 5\nshot marks.ppm\n" + PARENT + "press DOWN\n" * 6 + "press A\nwait 3\nshot list.ppm")
+    def dark(i):                                                       # how wide the mark is, along its lower edge
+        return sum(sum(c.pixel("marks.ppm", 26 + i * 204 + x, 92 + 135 - 10)) < 300 for x in range(180))
+    assert dark(0) == 0 and 15 < dark(1) < dark(2) < 80, [dark(i) for i in range(3)]
+    def ink(i):                                                        # the console's name in the list
+        return sum(sum(c.pixel("list.ppm", x, y)) < 500 for y in range(70 + i * 45, 94 + i * 45) for x in range(308, 458))
+    assert 0 < ink(1) < ink(2), "no consoles in the grown-ups' list"
+    return c
+
+def photos():
+    """A game without a picture is played unseen for ten seconds, and leaves nothing behind but the picture."""
+    if not os.path.exists(f"{CORES}/fceumm_libretro.so"): return Card("photos", roms=False)
+    c = Card("photos", roms=False)
+    g = c.dir / "Games"
+    png(g / "A Cat.png", (0, 0, 255), 50, 70)
+    nes = make_roms.nes()
+    for n in ("A Cat.nes", "B Dog.nes"): (g / n).write_bytes(nes)
+    (g / "C Noise.nes").write_bytes(b"x")
+    red, blue = (190, 40, 20), (0, 0, 255)
+    at = lambda shot, i: c.pixel(shot, 26 + i * 204 + 90, 92 + 40)
+    # begun, but someone wants to play: that game has to come first, and the other gets its turn later
+    c.run("wait 5\npress RIGHT\nwait 150\npress A\nwait 60\npress MENU\nwait 3\nshot played.ppm")
+    assert "took its picture" not in c.log and (c.dir / "Saves/recent.txt").read_text() == "A Cat.nes\n", c.log
+    shutil.rmtree(c.dir / "Saves")
+    c.run("wait 5\nshot before.ppm\nwait 100\nbackground\nwait 3\nshot after.ppm\nwait 100\nbackground")
+    assert not near(at("before.ppm", 2), red) and near(at("after.ppm", 2), red), f"no picture: {at('after.ppm', 2)}\n{c.log}"
+    assert near(at("after.ppm", 1), blue), "the cover was replaced"
+    assert c.log.count("took its picture") == 1 and int(c.log.split("picture after ")[1].split()[0]) >= 9900, c.log
+    assert c.log.count("C Noise.nes: the emulator said no") == 1, "a broken game is tried over and over"
+    assert c.saves() == ["A Cat.nes.tile", "B Dog.nes.pic"], c.saves()
+    c.run("wait 5\nshot again.ppm\nwait 100\nbackground")
+    assert near(at("again.ppm", 2), red) and "took its picture" not in c.log, "taken twice"
+    return c
+
+def photo_of_title():
+    """A game that starts to move by itself: the picture is the title from before."""
+    if not os.path.exists(f"{CORES}/fceumm_libretro.so"): return Card("title", roms=False)
+    c = Card("title", roms=False)
+    (c.dir / "Games").mkdir()
+    (c.dir / "Games/Demo.nes").write_bytes(make_roms.nes_demo())
+    c.run("wait 100\nbackground\nwait 3\nshot title.ppm")
+    d = (c.dir / "Saves/Demo.nes.pic").read_bytes()
+    px = [(v >> 8 & 0xf8, v >> 3 & 0xfc, v << 3 & 0xf8) for v in struct.unpack(f"<{len(d) // 2}H", d)]
+    red, white = sum(near(p, (190, 40, 20)) for p in px), sum(min(p) > 200 for p in px)
+    assert red > len(px) // 3 and white > len(px) // 3, f"not the title: {red} red, {white} white of {len(px)}\n{c.log}"
+    assert 7000 < int(c.log.split(", from ")[1].split()[0]) < 9000, c.log
     return c
 
 def long_names():
@@ -219,7 +273,7 @@ def long_names():
     for n in ("A Cat", "B The Adventures of the Tiny Whale", "C" * 40): (g / f"{n}.nes").write_bytes(b"x")
     c.run("wait 5\npress RIGHT\npress RIGHT\nwait 3\nshot names.ppm")
     def ink(i, line):                                                  # how much text is below tile i
-        y = 92 + 252 + 13 + line * 21
+        y = 92 + 135 + 13 + line * 21
         return sum(sum(c.pixel("names.ppm", x, yy)) < 400 for yy in range(y + 5, y + 21) for x in range(18 + i * 204, 214 + i * 204))
     assert ink(1, 0) and not ink(1, 1), "a short name takes one line"
     assert ink(2, 0) > 200 and ink(2, 1) > 200, "a long name does not go on in a second line"
@@ -282,7 +336,7 @@ GAMES = {"Colour Hop.gbc": (0, 255, 0), "Forest Walk (Demo).gb": None, "Ice Slid
 CORE = {"gb": "gambatte", "gbc": "gambatte", "zip": "gambatte", "nes": "fceumm", "gba": "mgba", "sfc": "snes9x"}
 
 def main():
-    tests = [first_run, hello, kept_covers, saves_and_resume, pulled_battery, daily_limit, bedtime, wrong_pin, parent_settings, pictures, long_names, broken_games,
+    tests = [first_run, hello, kept_covers, saves_and_resume, pulled_battery, daily_limit, bedtime, wrong_pin, parent_settings, pictures, console_marks, photos, photo_of_title, long_names, broken_games,
              crash_on_resume, interrupted_save, nap_and_power, empty_battery]
     skipped = []
     for n, col in GAMES.items():
