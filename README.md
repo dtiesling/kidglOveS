@@ -6,7 +6,7 @@
 
 **Turn an Anbernic RG35XX Pro into a kid's first game console.**
 
-[Download](../../releases) · [Install](#install) · [Add games](#add-games) · [Help](#good-to-know)
+[Download](../../releases) · [Compatibility](#compatibility) · [Install](#install) · [Add games](#add-games) · [Help](#good-to-know)
 
 </div>
 
@@ -41,11 +41,14 @@ original card back brings the original system back.
 - **Takes rough handling.** The system itself is never written to, so switching off at a bad moment
   can't break it. If a game crashes, the shelf comes back.
 
-## The device
+## Compatibility
 
-kidglOveS is made for the **[Anbernic RG35XX Pro](https://anbernic.com/products/rg35xxpro)**, a
-pocket-sized handheld with a 3.5-inch, 640×480 screen, a D-pad and two sticks. Other models,
-including the rest of the RG35XX family, are not supported.
+| Device | Status |
+|---|---|
+| **[Anbernic RG35XX Pro](https://anbernic.com/products/rg35xxpro)** | Supported (beta) |
+
+Other models, including the rest of the RG35XX family, are not supported yet. Want kidglOveS on another
+device? [Open an issue](../../issues) and tell us which one.
 
 ## Install
 
