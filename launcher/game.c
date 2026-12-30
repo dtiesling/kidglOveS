@@ -154,6 +154,9 @@ static int gain(void)
     return v * v * 256 / 10000;                        /* ears hear loudness on a curve */
 }
 
+/* False for a game without any sound too (2048): it could not set the pace, so the clock has to. */
+static bool sound_open(void) { return av.timing.sample_rate >= 1 && plat_audio_open(); }
+
 static void play_sound(void)
 {
     static int16_t out[2 * 16384];
@@ -414,7 +417,7 @@ static GameEnd play(void)
     if (av.timing.fps < 1) av.timing.fps = 60;
     sram_load();
     progress_load();
-    sound_on = plat_audio_open();
+    sound_on = sound_open();
 
     long long last = plat_ms(), next_frame = last * 1000, volume_until = 0, next_check = 0;
     long long next_sram = last + 10000, next_state = last + SNAPSHOT_EVERY, next_usage = last + 30000;
@@ -437,7 +440,7 @@ static GameEnd play(void)
             progress_save(true);
             alarm(0);
             if (!nap()) return leave(GAME_POWER_OFF, clean);
-            sound_on = plat_audio_open();
+            sound_on = sound_open();
             swallow = ~0u;
             last = plat_ms();
             next_frame = last * 1000;
