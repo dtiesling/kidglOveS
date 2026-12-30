@@ -54,6 +54,7 @@ Tick these off:
 - [ ] Volume buttons; loudest volume in the grown-ups' menu
 - [ ] Headphones silence the speaker
 - [ ] Brightness in the grown-ups' menu
+- [ ] **Start a game over** in the grown-ups' menu: the game begins at its title
 - [ ] Power button: screen off, and on again
 - [ ] A battery symbol shows up at the top right once the charge is down to 15 %, and goes away when charging
 - [ ] "Turn off" really turns it off; the clock is right after ten minutes off

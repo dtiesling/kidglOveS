@@ -254,6 +254,36 @@ def saves_and_resume():
     assert srm.read_bytes()[0] == first and "going on" in c.log
     return c
 
+def start_over():
+    """The grown-ups' menu forgets where a game was left, after asking, and nothing else."""
+    c = Card("over")
+    n = "Forest Walk (Demo).gb"
+    menu = PARENT + "press DOWN\n" * 7 + "shot menu.ppm\npress A\nwait 3\n"
+    c.run(menu + "shot none.ppm\npress A\npress DOWN\npress B\nwait 3\npress B\nwait 5")          # nothing to choose from
+    c.run("wait 5\n" + goto(n) + "press A\nwait 200\npress MENU\nwait 5\npress RIGHT\npress A\nwait 60\npress MENU\nwait 5")
+    srm, before = c.dir / f"Saves/{n}.srm", c.saves()
+    first = srm.read_bytes()[0]
+    assert f"{n}.state" in before and "builtin~2048.state" in before, before
+    (c.dir / f"Saves/{n}.disc").write_text("2\n")
+    (c.dir / f"Saves/{n}.state.old").write_bytes(b"x")          # as after a power cut: must not come back
+    # Asked, but not sure: B, another game, or leaving. Then the second in the list, for real.
+    c.run(menu + "shot list.ppm\npress A\nwait 3\nshot sure.ppm\npress B\nwait 3\npress A\npress DOWN\npress UP\npress A\npress MENU\nwait 3\npress B\nwait 5")
+    assert f"{n}.state" in c.saves() and "builtin~2048.state" in c.saves(), "gone without a yes"
+    at = "press DOWN\n" * (c.dir / "Saves/recent.txt").read_text().splitlines().index(n)
+    c.run(menu + at + "press A\npress A\nwait 3\nshot done.ppm\npress A\npress A\npress B\nwait 3\npress B\nwait 3")
+    s = c.saves()
+    assert not [x for x in s if x.startswith(n) and x != f"{n}.srm" and not x.endswith(".pic")], s
+    assert "builtin~2048.state" in s and srm.read_bytes()[0] == first, "touched something else"
+    c.run("wait 5\n" + at.replace("DOWN", "RIGHT") + "press A\nwait 200\npress MENU\nwait 5")
+    assert "going on" not in c.log and srm.read_bytes()[0] == first + 1, f"was not just switched on\n{c.log}"
+    # 2048 keeps the board in its own save, so that has to go as well
+    c = Card("over 2048", roms=False)
+    c.run("wait 5\npress A\nwait 60\nshot title.ppm\npress START\nwait 30\n" + "press LEFT\nwait 20\npress DOWN\nwait 20\n" * 4 + "wait 60\nshot left.ppm\npress MENU\nwait 5")
+    c.run(menu + "shot list.ppm\npress A\nwait 3\nshot sure.ppm\npress A\nwait 3\nshot done.ppm\npress B\nwait 3\npress B\nwait 3\npress A\nwait 60\nshot again.ppm\npress MENU\nwait 3")
+    title, left, again = ((c.dir / f"{n}.ppm").read_bytes() for n in ("title", "left", "again"))
+    assert title != left and again == title, "2048 did not start over"
+    return c
+
 def pulled_battery():
     """Even with no goodbye at all, at most half a minute of play is lost."""
     c = Card("pulled")
@@ -306,6 +336,21 @@ def parent_settings():
         assert want in ini, f"no {want} in\n{ini}"
     c.run("wait 5\npress RIGHT\npress A\nwait 60")                      # second on the shelf skips the hidden one
     assert (c.dir / "Saves/recent.txt").read_text().startswith("Forest Walk"), "hidden game still on the shelf"
+    return c
+
+def all_games():
+    """X takes every game off the shelf, and puts them all back when none is left."""
+    c = Card("all")
+    menu = PARENT + "press DOWN\n" * 6 + "press A\nwait 3\n"
+    hidden = lambda: (c.dir / "settings.ini").read_text().count("hide=")
+    c.run(menu + "press DOWN\npress A\npress X\nwait 2\nshot none.ppm\npress B\nwait 2\npress B\nwait 5\nshot empty.ppm\n"
+          "press DOWN\npress RIGHT\npress R1\npress A\nwait 30")       # nothing to start
+    assert hidden() == len(SHELF), "some games are still on the shelf"
+    assert not (c.dir / "Saves/recent.txt").exists(), "a hidden game started"
+    c.run(menu + "press A\npress B\nwait 2\npress B\nwait 5\npress A\nwait 60")       # all off, then one back on
+    assert hidden() == len(SHELF) - 1 and (c.dir / "Saves/recent.txt").exists(), "could not put one game back"
+    c.run(menu + "press X\npress X\nwait 2\nshot all.ppm\npress B\nwait 2\npress B\nwait 5")
+    assert hidden() == 0, "some games are still hidden"
     return c
 
 def png(path, color, w=40, h=30, top=None):
@@ -560,7 +605,7 @@ GAMES = {"Colour Hop.gbc": (0, 255, 0), "Forest Walk (Demo).gb": None, "Ice Slid
 CORE = {"gb": "gambatte", "gbc": "gambatte", "zip": "gambatte", "nes": "fceumm", "gba": "mgba", "sfc": "snes9x"}
 
 def main():
-    tests = [first_run, hello, kept_covers, saves_and_resume, pulled_battery, daily_limit, bedtime, wrong_pin, parent_settings, pictures, console_marks, photos, photo_of_title, any_folder, second_card, long_names, broken_games, which_console, missing_bios, own_saves,
+    tests = [first_run, hello, kept_covers, saves_and_resume, start_over, pulled_battery, daily_limit, bedtime, wrong_pin, parent_settings, all_games, pictures, console_marks, photos, photo_of_title, any_folder, second_card, long_names, broken_games, which_console, missing_bios, own_saves,
              crash_on_resume, interrupted_save, nap_and_power, battery_on_shelf, empty_battery]
     skipped = []
     for n, col in GAMES.items():

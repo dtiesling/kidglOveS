@@ -126,8 +126,8 @@ static void draw_shelf(int at, int scroll, float peek)
         draw_tile(shelf[i], 26 + i % COLS * COL_W, TOP + i / COLS * ROW_H - scroll, i == at, peek);
     if (!nshelf) {
         brand_mitten(W / 2 + 5, 190, 170, 0, HAPPY);
-        ui_text(W / 2, 300, "No games yet", 40, C_INK, 0, 0);
-        ui_text(W / 2, 352, "A grown-up can add some", 25, C_SOFT, 0, 0);
+        ui_text(W / 2, 300, "No games right now", 40, C_INK, 0, 0);
+        ui_text(W / 2, 352, "A grown-up can put some on the shelf", 25, C_SOFT, 0, 0);
     }
     bool low = batt <= BATTERY_LOW && !charging;
     if (low || scroll < TOP) screen_battery(W - 70, 16 - (low ? 0 : scroll), batt, charging);

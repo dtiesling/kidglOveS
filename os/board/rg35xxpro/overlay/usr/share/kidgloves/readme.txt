@@ -58,12 +58,15 @@ PICTURES Put a .png or .jpg with the name of the game into any folder:
 
 SETTINGS With the games on screen, hold START + SELECT for one second.
          The first time, you make a PIN. Do it before a child does.
+         "Choose games" says which are on the shelf: A shows or hides
+         one, X hides them all or puts them all back.
          Forgot the PIN? It is in settings.ini on this card:
          right-click it, Open With, TextEdit.
 
 SAVES    happen by themselves. MENU goes back to the games.
          Copy the "Saves" folder to back everything up. To start a game
-         from the beginning, delete its .state file there.
+         from the beginning, choose "Start a game over" in the
+         grown-ups' menu.
 
 EJECT    Always eject KIDGLOVES and KGBOOT in Finder before taking the
          card out. KGBOOT is the system: leave it as it is.

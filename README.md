@@ -102,11 +102,14 @@ included except 2048.
 
 ## Good to know
 
+- **Choosing games:** hold START + SELECT and pick **Choose games**. A shows or hides one game, and X hides
+  them all, or shows them all when every game is hidden.
 - **Power button:** turns the screen off. After three minutes the handheld saves and powers down.
 - **Forgot the PIN?** It is in `settings.ini` on the KIDGLOVES drive. Limits stop a child with the
   handheld, not one with a computer.
 - **Backing up:** copy the `Saves` folder.
-- **Starting a game from the beginning:** use the game's own menu, or delete its `.state` file from `Saves`.
+- **Starting a game from the beginning:** choose **Start a game over** in the grown-ups' menu.
+  What the game saved by itself is kept, except the best score in 2048.
 - **If the power is cut mid-game,** at most about half a minute of play is lost.
 - **Daylight saving:** change the clock by hand.
 - **Not supported yet:** HDMI output.
