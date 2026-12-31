@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Play through the launcher on the pretend handheld and check what is on screen and on the card.
-Needs KG_CORES to point at libretro cores built for this computer. Every scenario has its own
+Needs KG_CORES to point at libretro cores built for this computer, and KG_EGL at a libEGL for the
+Nintendo 64, such as Mesa's libEGL.so.1. Every scenario has its own
 card, so they all run at once. Pictures are kept in KG_SHOTS if set."""
 import concurrent.futures as cf, os, shutil, struct, subprocess, sys, tempfile, zipfile, zlib
 from pathlib import Path
@@ -14,15 +15,17 @@ PARENT = "hold START+SELECT 70\nwait 5\n" + "press A\n" * 4 + "wait 5\n"     # t
 
 class Card:
     def __init__(self, name, roms=True, ini="pin=5555\n"):
+        self.second = None                              # folder of a second card, if there is one
         self.name, self.dir = name, Path(tempfile.mkdtemp(prefix="kg-"))
         if roms: make_roms_into(self.dir / "Games")
         if ini: (self.dir / "settings.ini").write_text(ini)
     def run(self, script, now=NOON, **env):
-        s = self.dir / "script"
+        s, tmp = self.dir / "script", self.dir / ".tmp"
+        tmp.mkdir(exist_ok=True)
         s.write_text(script.replace("shot ", f"shot {self.dir}/") + "\nend\n")
-        e = dict(os.environ, KG_SCRIPT=str(s), KG_FONT=str(HERE / "../assets/Fredoka.ttf"), KG_CORES=CORES, KG_TMP=str(self.dir),
+        e = dict(os.environ, KG_SCRIPT=str(s), KG_FONT=str(HERE / "../assets/Fredoka.ttf"), KG_CORES=CORES, KG_TMP=str(tmp),
                  KG_NOW=str(now), ASAN_OPTIONS="detect_leaks=0", UBSAN_OPTIONS="halt_on_error=0", **env)
-        r = subprocess.run([str(HERE / "../kidgloves-test"), str(self.dir)], env=e, text=True, errors="replace",
+        r = subprocess.run([str(HERE / "../kidgloves-test"), str(self.dir), *([str(self.second)] if self.second else [])], env=e, text=True, errors="replace",
                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=55)
         self.log = r.stdout
         ours = [l for l in r.stdout.splitlines() if "AddressSanitizer" in l or
@@ -169,6 +172,29 @@ def second_disc():
     assert (c.dir / "Saves/Trip.m3u.disc").read_text() == "2\n"
     c.run("wait 5\npress A\nwait 100\nshot again.ppm\npress MENU\nwait 3")
     assert "Trip.m3u: disc 2" in c.log and "going on where it was left" in c.log, c.log
+    return c
+
+def nintendo64():
+    """Drawn by the graphics chip, played with the sticks. Needs an EGL library, KG_EGL, besides the emulator."""
+    c = Card("n64", roms=False)
+    (c.dir / "Games").mkdir()
+    rom = make_roms.nintendo64()
+    (c.dir / "Games/Big World.z64").write_bytes(rom)
+    c.run("wait 5\nshot shelf.ppm\npress RIGHT\npress A\nwait 100\nshot green.ppm\nstick 100 0 20\nshot right.ppm\nstick 0 -100 20\nshot up.ppm\n"
+          "wait 20\ncstick 100 0 20\nshot c.ppm\nwait 20\nkeep X 20\nshot x.ppm\nwait 20\nkeep LEFT 20\nshot dpad.ppm\nwait 20\nkeep A 20\nshot a.ppm\n"
+          "hold B 20\nwait 20\nshot b.ppm\npress MENU\nwait 3\nshot after.ppm")
+    want = {"green": (0, 255, 0), "right": (255, 0, 0), "up": (255, 255, 255), "c": (255, 255, 0), "x": (255, 255, 0), "dpad": (255, 0, 255), "a": (0, 0, 255),
+            "b": (0, 255, 255)}
+    got = {n: c.pixel(f"{n}.ppm") for n in want}
+    assert all(near(got[n], want[n]) for n in want), f"{got}\n{c.log}"
+    s = c.saves()
+    assert "Big World.z64.state" in s and "Big World.z64.pic" in s and "Big World.z64.loading" not in s, s
+    assert not list((c.dir / "BIOS").iterdir()), "the emulator left things in BIOS"
+    c.run("wait 5\npress A\nwait 60\nshot again.ppm\npress MENU\nwait 3")
+    assert "going on where it was left" in c.log and near(c.pixel("again.ppm"), want["b"]), f"{c.pixel('again.ppm')}\n{c.log}"
+    # and without a graphics chip it is a broken game, not a broken handheld
+    c.run("wait 5\npress A\nwait 5\nshot sorry.ppm\nwait 400\nshot shelf2.ppm", KG_EGL="/nowhere/libEGL.so")
+    assert "graphics:" in c.log and near(c.pixel("shelf2.ppm", 10, 470), c.pixel("after.ppm", 10, 470), 3), c.log
     return c
 
 def missing_bios():
@@ -351,6 +377,36 @@ def all_games():
     assert hidden() == 0, "some games are still hidden"
     return c
 
+def find_games():
+    """The list of games: pages, holding down, and finding by name, console and what is on the shelf."""
+    c = Card("find", roms=False)
+    g = c.dir / "Games"; g.mkdir()
+    for i in range(30): (g / f"Game {i:02}.nes").write_bytes(b"x")
+    for n in ("Pokémon - Red.gb", "Other.gb"): (g / n).write_bytes(b"x")
+    ini = c.dir / "settings.ini"
+    order = ["builtin/2048"] + [f"Game {i:02}.nes" for i in range(30)] + ["Other.gb", "Pokémon - Red.gb"]
+    menu, leave = PARENT + "press DOWN\n" * 6 + "press A\nwait 3\n", "\npress B\nwait 2\npress B\nwait 5"
+    def hidden(script, before=()):
+        ini.write_text("pin=5555\n" + "".join(f"hide={n}\n" for n in before))
+        c.run(menu + script + leave)
+        return sorted(l[5:] for l in ini.read_text().splitlines() if l.startswith("hide="))
+    assert hidden("press RIGHT\npress A") == [order[8]], "right is not a page down"
+    assert hidden("press RIGHT\npress RIGHT\npress LEFT\npress A") == [order[8]], "left is not a page up"
+    assert hidden("hold DOWN 400\npress A") == [order[-1]], "holding down does not go on to the end and stay there"
+    got = hidden("hold DOWN 60\npress A")
+    assert len(got) == 1 and order.index(got[0]) > 3, f"holding down does not scroll: {got}"
+    # typing: from Q, "POK" is 9 right, 1 left; 2 left and 1 down is K
+    pok = "press LEFT\npress A\npress LEFT\npress A\npress DOWN\npress LEFT\npress A\nwait 2\nshot type.ppm\npress START\n"
+    assert hidden("press Y\npress A\n" + pok + "wait 2\nshot find.ppm\npress B\nwait 2\nshot found.ppm\npress X") == ["Pokémon - Red.gb"]
+    game_boy = "press Y\npress DOWN\npress RIGHT\npress RIGHT\npress B\n"       # All, Built in, Game Boy
+    assert hidden(game_boy + "press X") == ["Other.gb", "Pokémon - Red.gb"]
+    assert hidden(game_boy + "press X\npress X") == []
+    on_shelf = "press Y\npress DOWN\npress DOWN\npress RIGHT\npress B\n"
+    assert hidden(on_shelf + "wait 2\nshot on.ppm\npress DOWN\npress A", order[:3]) == sorted(order[:3] + [order[4]])
+    assert hidden(on_shelf + "wait 2\nshot nothing.ppm\npress A\npress X\npress DOWN\npress RIGHT", order) == sorted(order)
+    assert hidden(on_shelf + "press Y\npress UP\npress A\npress B\npress UP\npress A", order[:1]) == [], "did not list all games again"
+    return c
+
 def png(path, color, w=40, h=30, top=None):
     c = lambda t, d: struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d))
     path.parent.mkdir(exist_ok=True)
@@ -395,7 +451,7 @@ def console_marks():
         return sum(sum(c.pixel("marks.ppm", 26 + i * 204 + x, 92 + 135 - 10)) < 300 for x in range(180))
     assert dark(0) == 0 and 15 < dark(1) < dark(2) < 80, [dark(i) for i in range(3)]
     def ink(i):                                                        # the console's name in the list
-        return sum(sum(c.pixel("list.ppm", x, y)) < 500 for y in range(70 + i * 45, 94 + i * 45) for x in range(308, 458))
+        return sum(sum(c.pixel("list.ppm", x, y)) < 500 for y in range(91 + i * 43, 115 + i * 43) for x in range(308, 458))
     assert 0 < ink(1) < ink(2), "no consoles in the grown-ups' list"
     return c
 
@@ -438,6 +494,82 @@ def photo_of_title():
     assert 7000 < int(c.log.split(", from ")[1].split()[0]) < 9000, c.log
     return c
 
+def any_folder():
+    """Games are found wherever they are on either card, but not among the saves, BIOS files or notes."""
+    c = Card("folders", roms=False)
+    c.second = c.dir / ".two"
+    def put(card, name, data=b"x" * 300):
+        (card / name).parent.mkdir(parents=True, exist_ok=True); (card / name).write_bytes(data)
+    deep = "/".join("abcdefghij")
+    for n in ("Top.nes", "GBA/Hop.gba", f"{deep}/Deep.gb", "Atari 2600/Rocks.bin", "Stuff/Junk.bin", "Games/NES/Same.nes", "NES/Same.nes",
+              "Kids/Saves/Inner.nes", "Saves/Old.nes", "bios/Own.nes", "Logs/L.nes", "$RECYCLE.BIN/Gone.nes", ".Trashes/Gone.nes"): put(c.dir, n)
+    put(c.dir, "README.md", b"# Notes about my games\n" * 20)
+    put(c.dir, "Sega/Sunny.md", make_roms.md())
+    make_roms.disc_into(c.dir / "Discs", "Trip 1", make_roms.playstation(), 2)
+    put(c.dir, "Discs/Trip.m3u", b"Trip 1.cue\n")
+    for n in ("ROMS/SNES/Ocean.sfc", "Other.nes", "Games/Third.nes", "nes/same.nes", "Saves/Old2.nes"): put(c.second, n)
+    long = "/".join(["Quite a long name for a folder"] * 7) + "/A Long Way Down.nes"          # its saves need a shorter name
+    put(c.dir, long, make_roms.nes())
+    png(c.dir / "A Top.png", (0, 0, 255)); (c.dir / "A Top.nes").write_bytes(b"x")
+    png(c.second / "Covers/Deep.png", (0, 255, 0))
+    c.run("wait 5\nshot shelf.ppm\n", KG_LIST="1")
+    got = sorted(l.split("\t")[1] for l in c.log.splitlines() if l.startswith("game\t"))
+    want = sorted(["builtin/2048", "A Top.nes", "Top.nes", "GBA/Hop.gba", f"{deep}/Deep.gb", "Atari 2600/Rocks.bin", "NES/Same.nes", "Kids/Saves/Inner.nes",
+                   "Sega/Sunny.md", "Discs/Trip.m3u", "ROMS/SNES/Ocean.sfc", "Other.nes", "Third.nes", long])
+    assert got == want, f"missing {set(want) - set(got)}, too many {set(got) - set(want)}\n{c.log}"
+    # on the shelf: 2048, A Long Way Down, A Top, Deep
+    assert near(c.pixel("shelf.ppm", 26 + 2 * 204 + 90, 92 + 60), (0, 0, 255)), "no cover for a game next to it"
+    assert near(c.pixel("shelf.ppm", 26 + 90, 92 + 235 + 60), (0, 255, 0)), "no cover from the other card"
+    c.run("wait 5\npress RIGHT\npress A\nwait 60\npress MENU\nwait 3")
+    assert (c.dir / "Saves/recent.txt").read_text().startswith(long), c.log
+    if os.path.exists(f"{CORES}/fceumm_libretro.so"):
+        s = [n for n in c.saves() if n.startswith("Quite")]
+        assert any(n.endswith(".state") for n in s) and max(map(len, s)) <= 250, f"{s}\n{c.log}"
+    return c
+
+def second_card():
+    """More games on a card that is only read. Saves, settings and what is hidden stay on the first."""
+    c = Card("two", roms=False)
+    c.second = c.dir / ".two"
+    g, g2 = c.dir / "Games", c.second / "Games"
+    g.mkdir()
+    png(g / "Covers/B Dog.png", (0, 0, 255))                           # a picture may be on the other card
+    (g2 / "Sub").mkdir(parents=True)
+    (g / "A Cat.nes").write_bytes(b"x")
+    for n in ("a cat.nes", "B Dog.nes"): (g2 / n).write_bytes(b"y")
+    (g2 / "Sub/Hop.gbc").write_bytes(make_roms.gb(True))
+    png(g2 / "Sub/Hop.png", (0, 255, 0))
+    make_roms.disc_into(g2, "Trip 1", make_roms.playstation(), 2)
+    (g2 / "Trip.m3u").write_text("Trip 1.cue\n")
+    (c.dir / "settings.ini").write_text("pin=5555\nhide=Sub/Hop.gbc\nhide=B Dog.nes\n")
+    before = {p: p.read_bytes() for p in c.second.rglob("*") if p.is_file()}
+    games = lambda: sorted(l.split("\t")[1] for l in c.log.splitlines() if l.startswith("game\t"))
+    for d in (c.second, g2, g2 / "Sub"): d.chmod(0o555)
+    try:
+        # 2048, A Cat and Trip are on the shelf; the first in the grown-ups' list is hidden and shown again, which saves
+        change = PARENT + "press DOWN\n" * 6 + "press A\nwait 3\npress A\npress A\nwait 2\npress B\nwait 2\npress B\nwait 5\n"
+        c.run("wait 5\n" + change, KG_LIST="1")
+        assert games() == ["A Cat.nes", "B Dog.nes", "Sub/Hop.gbc", "Trip.m3u", "builtin/2048"], games()
+        two, c.second = c.second, c.dir / ".nothing here"               # taken out, and a setting changed
+        c.run("wait 5\n" + change, KG_LIST="1")
+        assert games() == ["A Cat.nes", "builtin/2048"], games()
+        ini = (c.dir / "settings.ini").read_text()
+        assert ini.count("hide=Sub/Hop.gbc") == 1 and ini.count("hide=B Dog.nes") == 1 and ini.count("hide=") == 2, ini
+        c.second = two
+        (c.dir / "settings.ini").write_text("pin=5555\nhide=A Cat.nes\nhide=Trip.m3u\n")
+        c.run("wait 5\nshot shelf.ppm")
+        for i, want in (1, (0, 0, 255)), (2, (0, 255, 0)):
+            got = c.pixel("shelf.ppm", 26 + i * 204 + 90, 92 + 60)
+            assert near(got, want), f"cover {i}: {got}"
+        c.run("wait 5\npress RIGHT\npress RIGHT\npress A\nwait 100\nshot game.ppm\npress MENU\nwait 3")
+        assert (c.dir / "Saves/recent.txt").read_text() == "Sub/Hop.gbc\n"
+        if os.path.exists(f"{CORES}/gambatte_libretro.so"):
+            assert near(c.pixel("game.ppm"), (0, 255, 0)) and "Sub~Hop.gbc.state" in c.saves(), f"{c.saves()}\n{c.log}"
+        assert before == {p: p.read_bytes() for p in two.rglob("*") if p.is_file()}, "the second card was written to"
+    finally:
+        for d in (c.dir / ".two", g2, g2 / "Sub"): d.chmod(0o755)
+    return c
+
 def long_names():
     c = Card("names", roms=False)
     g = c.dir / "Games"; g.mkdir()
@@ -454,7 +586,7 @@ def broken_games():
     c = Card("broken", roms=False)
     g = c.dir / "Games"; g.mkdir()
     (g / "Bad Zip.zip").write_bytes(b"PK\x03\x04" + b"\xff" * 400)
-    z = c.dir / "ok"; make_roms_into(z)
+    z = c.dir / ".ok"; make_roms_into(z)
     d = bytearray((z / "Zipped Forest.zip").read_bytes()); d[120] ^= 0xFF; (g / "Damaged.zip").write_bytes(d)
     (g / "Empty.nes").write_bytes(b"")
     (g / "Noise.nes").write_bytes(os.urandom(5000))
@@ -527,7 +659,7 @@ GAMES = {"Colour Hop.gbc": (0, 255, 0), "Forest Walk (Demo).gb": None, "Ice Slid
 CORE = {"gb": "gambatte", "gbc": "gambatte", "zip": "gambatte", "nes": "fceumm", "gba": "mgba", "sfc": "snes9x"}
 
 def main():
-    tests = [first_run, hello, kept_covers, saves_and_resume, start_over, pulled_battery, daily_limit, bedtime, wrong_pin, parent_settings, all_games, pictures, console_marks, photos, photo_of_title, long_names, broken_games, which_console, missing_bios, own_saves,
+    tests = [first_run, hello, kept_covers, saves_and_resume, start_over, pulled_battery, daily_limit, bedtime, wrong_pin, parent_settings, all_games, find_games, pictures, console_marks, photos, photo_of_title, any_folder, second_card, long_names, broken_games, which_console, missing_bios, own_saves,
              crash_on_resume, interrupted_save, nap_and_power, battery_on_shelf, empty_battery]
     skipped = []
     for n, col in GAMES.items():
@@ -539,6 +671,7 @@ def main():
     for n, (_, _, _, core, _) in DISCS.items():
         (tests.append(disc_game(n)) if os.path.exists(f"{CORES}/{core}_libretro.so") else skipped.append(f"{n} (no {core})"))
     if os.path.exists(f"{CORES}/pcsx_rearmed_libretro.so"): tests.append(second_disc)
+    (tests if os.path.exists(f"{CORES}/mupen64plus_next_libretro.so") and os.environ.get("KG_EGL") else skipped).append(nintendo64)
     only = sys.argv[1:]                                 # names of tests, to run just those
     tests = [t for t in tests if not only or any(o in t.__name__ for o in only)]
     failed = 0
@@ -553,6 +686,6 @@ def main():
                 shutil.rmtree(c.dir)
             except Exception as e:
                 failed += 1; print("FAIL ", jobs[j], "\n     ", type(e).__name__, str(e)[:2500])
-    for s in skipped: print("SKIP ", s)
+    for s in skipped: print("SKIP ", s if isinstance(s, str) else s.__name__ + " (no emulator or no KG_EGL)")
     sys.exit(bool(failed))
 if __name__ == "__main__": main()

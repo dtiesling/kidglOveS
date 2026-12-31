@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 
 #define NAP_OFF_AFTER 180000               /* ms of screen-off before powering down */
 
@@ -288,40 +289,213 @@ static void clock_screen(const char *note)
     }
 }
 
-static void games_screen(void)
+/* ---- choosing games ---- */
+#define ARROWS (K_UP | K_DOWN | K_LEFT | K_RIGHT)
+#define LIST_ROWS 8
+
+/* The arrows that have been down long enough to count as pressed again */
+static unsigned held_on(unsigned pressed)
 {
-    int at = 0, top = 0;
-    bool changed = false;
+    static long long next;
+    long long now = plat_ms();
+    unsigned dir = keys_held & ARROWS;
+    if (!dir || (pressed & ARROWS)) { next = now + 400; return 0; }
+    if (now < next) return 0;
+    next = now + 60;
+    return dir;
+}
+
+typedef struct {
+    char name[24];                         /* what was typed. Empty: any */
+    const System *sys;                     /* NULL: all */
+    bool on_shelf;                         /* only those */
+} Find;
+
+/* Only small letters and digits are left, and letters lose their accents: "Pokémon: Red" is "pokemonred" */
+static void fold(const char *s, char *out, size_t size)
+{
+    static const char plain[] = "aaaaaaaceeeeiiiidnooooo ouuuuypsaaaaaaaceeeeiiiidnooooo ouuuuypy";     /* U+00C0 to U+00FF */
+    size_t n = 0;
+    for (const unsigned char *p = (const unsigned char *)s; *p && n + 1 < size; p++) {
+        int c = *p;
+        if (c == 0xc3 && p[1] >= 0x80 && p[1] <= 0xbf) c = plain[*++p - 0x80];
+        if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
+        if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) out[n++] = c;
+    }
+    out[n] = 0;
+}
+
+/* Puts the places in games[] of those that fit into list. Returns how many. */
+static int find_games(const Find *f, int *list)
+{
+    char want[sizeof f->name], name[sizeof games->name];
+    int n = 0;
+    fold(f->name, want, sizeof want);
+    for (int i = 0; i < ngames; i++) {
+        if ((f->sys && games[i].sys != f->sys) || (f->on_shelf && games[i].hidden)) continue;
+        fold(games[i].name, name, sizeof name);
+        if (strstr(name, want)) list[n++] = i;
+    }
+    return n;
+}
+
+/* "12 of 340 games: "mar", Game Boy, on the shelf" */
+static void find_note(const Find *f, int n, char out[128])
+{
+    if (!f->name[0] && !f->sys && !f->on_shelf) { snprintf(out, 128, "%d game%s", ngames, ngames == 1 ? "" : "s"); return; }
+    int k = snprintf(out, 128, "%d of %d game%s", n, ngames, ngames == 1 ? "" : "s");
+    const char *between = ": ";
+    if (f->name[0]) { k += snprintf(out + k, 128 - k, "%s\"%s\"", between, f->name); between = ", "; }
+    if (f->sys) { k += snprintf(out + k, 128 - k, "%s%s", between, f->sys->label); between = ", "; }
+    if (f->on_shelf) snprintf(out + k, 128 - k, "%son the shelf", between);
+}
+
+/* Letters to pick from. The list for counting is lent. */
+static void type_name(Find *f, int *list)
+{
+    enum { COLS = 10, KEYS = 40, SPACE = 37, DEL, DONE, CLEAR = 29 };
+    static const char letters[] = "1234567890QWERTYUIOPASDFGHJKL ZXCVBNM";
+    int at = 10;
     for (;;) {
-        bool any = false;                      /* X takes them all off, or puts them all on when none is left */
-        for (int i = 0; i < ngames; i++) any |= !games[i].hidden;
-        heading("Games on the shelf", NULL);
-        int shown = ngames < 8 ? ngames : 8;
-        panel(62, shown, 45);
-        for (int i = top; i < ngames && i < top + 8; i++) {
-            int y = 62 + 4 + (i - top) * 45;
-            Px soft = i == at ? C_WHITE : C_SOFT;
-            row_name(y, i == at, games[i].name, 255);
-            ui_text(308, y + 8, games[i].sys->label, 18, soft, -1, 150);
-            ui_text(W - 42, y + 5, games[i].hidden ? "Hidden" : "On the shelf", 23, soft, 1, 0);
+        char note[128], shown[sizeof f->name + 1];
+        int n = find_games(f, list), len = strlen(f->name);
+        find_note(f, n, note);
+        heading("Name", note);
+        card(28, 84, W - 56, 50, 16);
+        snprintf(shown, sizeof shown, "%s_", f->name);
+        ui_text(46, 93, shown, 30, C_INK, -1, 0);
+        for (int i = 0; i < KEYS; i++) {
+            int x = 28 + i % COLS * 59, y = 150 + i / COLS * 56;
+            char one[2] = { i < SPACE ? letters[i] : 0, 0 };
+            const char *word = i == SPACE ? "Space" : i == DEL ? "Del" : i == DONE ? "Done" : i == CLEAR ? "Clear" : NULL;
+            ui_shadow(x, y + 3, 53, 48, 14, 8, C_INK, 55);
+            ui_box(x, y, 53, 48, 14, i == at ? C_MITTEN : C_WHITE, 255);
+            ui_text(x + 26, y + (word ? 13 : 7), word ? word : one, word ? 18 : 28, i == at ? C_WHITE : word ? C_SOFT : C_INK, 0, 0);
         }
-        screen_button(screen_button(screen_button(28, 444, "A", "Show or hide"), 444, "X", any ? "Hide all" : "Show all"), 444, "B", "Done");
+        for (int i = 0; i < n && i < 2; i++) ui_text(W / 2, 378 + i * 28, games[list[i]].name, 22, C_SOFT, 0, 560);
+        screen_button(screen_button(screen_button(28, 444, "A", "Type"), 444, "B", len ? "Delete" : "Back"), 444, "START", "Done");
         plat_present(true);
         plat_sleep(5);
         unsigned k = plat_poll();
-        if (k & K_UP) at = at ? at - 1 : ngames - 1;
-        if (k & K_DOWN) at = at < ngames - 1 ? at + 1 : 0;
-        if (k & K_L1) at = at > 8 ? at - 8 : 0;
-        if (k & K_R1) at = at + 8 < ngames ? at + 8 : ngames - 1;
+        k |= held_on(k);
+        if (k & K_UP) at = (at + KEYS - COLS) % KEYS;
+        if (k & K_DOWN) at = (at + COLS) % KEYS;
+        if (k & K_LEFT) at = at % COLS ? at - 1 : at + COLS - 1;
+        if (k & K_RIGHT) at = at % COLS < COLS - 1 ? at + 1 : at - COLS + 1;
+        if ((k & (K_START | K_MENU)) || ((k & K_A) && at == DONE) || ((k & K_B) && !len)) return;
+        if ((k & K_B) || ((k & K_A) && at == DEL)) { if (len) f->name[len - 1] = 0; }
+        else if (!(k & K_A)) continue;
+        else if (at == CLEAR) f->name[0] = 0;
+        else if (len + 1 < (int)sizeof f->name && !(at == SPACE && !len)) {
+            f->name[len] = at == SPACE ? ' ' : letters[at];
+            f->name[len + 1] = 0;
+        }
+    }
+}
+
+static int by_label(const void *a, const void *b)
+{
+    return strcasecmp((*(const System *const *)a)->label, (*(const System *const *)b)->label);
+}
+
+/* Which games to list */
+static void find_screen(Find *f, int *list)
+{
+    enum { NAME, SYS, SHELF, ALL, COUNT };
+    const System *sys[64] = { NULL };      /* those there are games for, after "All" */
+    int nsys = 1, at = 0, now = 0;
+    for (int i = 0; i < ngames; i++) {
+        int j = 1;
+        while (j < nsys && sys[j] != games[i].sys) j++;
+        if (j == nsys && nsys < 64) sys[nsys++] = games[i].sys;
+    }
+    qsort(sys + 1, nsys - 1, sizeof *sys, by_label);
+    while (now < nsys - 1 && sys[now] != f->sys) now++;
+    for (;;) {
+        char note[128];
+        find_note(f, find_games(f, list), note);
+        heading("Find games", note);
+        panel(94, COUNT, 46);
+        row(99 + NAME * 46, at == NAME, "Name", f->name[0] ? f->name : "Any", false);
+        row(99 + SYS * 46, at == SYS, "Console", f->sys ? f->sys->label : "All", true);
+        row(99 + SHELF * 46, at == SHELF, "Show", f->on_shelf ? "On the shelf" : "All games", true);
+        row(99 + ALL * 46, at == ALL, "Start again with all games", NULL, false);
+        int x = 28;
+        if (at == SYS || at == SHELF) x = screen_button(x, 444, "<  >", "Change");
+        else x = screen_button(x, 444, "A", at == NAME ? "Type" : "Choose");
+        screen_button(x, 444, "B", "Show games");
+        plat_present(true);
+        plat_sleep(5);
+        unsigned k = plat_poll();
+        k |= held_on(k);
+        if (k & K_UP) at = (at + COUNT - 1) % COUNT;
+        if (k & K_DOWN) at = (at + 1) % COUNT;
+        int d = (k & (K_RIGHT | K_A) ? 1 : 0) - (k & K_LEFT ? 1 : 0);
+        if (d && at == SYS) { now = (now + d + nsys) % nsys; f->sys = sys[now]; }
+        if (d && at == SHELF) f->on_shelf = !f->on_shelf;
+        if ((k & K_A) && at == NAME) type_name(f, list);
+        if ((k & K_A) && at == ALL) { *f = (Find){ 0 }; now = 0; }
+        if (k & (K_B | K_Y | K_MENU)) return;
+    }
+}
+
+static void games_screen(void)
+{
+    int *list = malloc(ngames * sizeof *list + 1), at = 0, top = 0;
+    if (!list) return;
+    Find find = { 0 };
+    int n = find_games(&find, list);           /* a game hidden here stays in sight until the next search */
+    bool changed = false;
+    for (;;) {
+        char note[128];
+        bool any = false;                      /* X takes all in the list off, or puts them on when none is left */
+        for (int i = 0; i < n; i++) any |= !games[list[i]].hidden;
+        find_note(&find, n, note);
+        heading("Games on the shelf", note);
+        if (n) panel(84, n < LIST_ROWS ? n : LIST_ROWS, 43);
+        else ui_text(W / 2, 220, "No games like that", 34, C_INK, 0, 0);
+        for (int i = top; i < n && i < top + LIST_ROWS; i++) {
+            const Game *g = &games[list[i]];
+            int y = 84 + 3 + (i - top) * 43;
+            Px soft = i == at ? C_WHITE : C_SOFT;
+            row_name(y, i == at, g->name, 255);
+            ui_text(308, y + 8, g->sys->label, 18, soft, -1, 150);
+            ui_text(W - 42, y + 5, g->hidden ? "Hidden" : "On the shelf", 23, soft, 1, 0);
+        }
+        int x = 28;
+        if (n) x = screen_button(screen_button(x, 444, "A", "Show or hide"), 444, "X",
+                any ? n < ngames ? "Hide these" : "Hide all" : n < ngames ? "Show these" : "Show all");
+        screen_button(screen_button(x, 444, "Y", "Find"), 444, "B", "Done");
+        plat_present(true);
+        plat_sleep(5);
+        unsigned k = plat_poll(), held = held_on(k);
+        if (k & (K_B | K_MENU)) break;
+        if (k & K_Y) {
+            int was = n ? list[at] : -1;
+            find_screen(&find, list);
+            n = find_games(&find, list);
+            at = top = 0;
+            for (int i = 0; i < n; i++) if (list[i] == was) at = i;
+            if (at >= LIST_ROWS) top = at - LIST_ROWS / 2;
+            if (top > n - LIST_ROWS) top = n > LIST_ROWS ? n - LIST_ROWS : 0;
+            continue;
+        }
+        if (!n) continue;
+        if (k & K_UP) at = at ? at - 1 : n - 1;
+        if (k & K_DOWN) at = at < n - 1 ? at + 1 : 0;
+        if ((held & K_UP) && at > 0) at--;     /* held down, it stops at the end */
+        if ((held & K_DOWN) && at < n - 1) at++;
+        if ((k | held) & (K_L1 | K_LEFT)) at = at > LIST_ROWS ? at - LIST_ROWS : 0;
+        if ((k | held) & (K_R1 | K_RIGHT)) at = at + LIST_ROWS < n ? at + LIST_ROWS : n - 1;
         if (at < top) top = at;
-        if (at > top + 7) top = at - 7;
-        if (k & (K_A | K_LEFT | K_RIGHT)) { games[at].hidden = !games[at].hidden; changed = true; }
+        if (at > top + LIST_ROWS - 1) top = at - LIST_ROWS + 1;
+        if (k & K_A) { games[list[at]].hidden = !games[list[at]].hidden; changed = true; }
         else if (k & K_X) {
-            for (int i = 0; i < ngames; i++) games[i].hidden = any;
+            for (int i = 0; i < n; i++) games[list[i]].hidden = any;
             changed = true;
         }
-        if (k & (K_B | K_MENU)) break;
     }
+    free(list);
     if (changed) settings_save();
 }
 

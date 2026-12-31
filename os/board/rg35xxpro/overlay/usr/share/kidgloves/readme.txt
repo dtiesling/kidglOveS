@@ -1,11 +1,13 @@
 kidglOveS - for grown-ups
 
-GAMES    In Finder, drag games you own into the "Games" folder.
-         Sub-folders are fine.
+GAMES    In Finder, drag games you own into the "Games" folder,
+         or into folders of your own anywhere on this card. Only
+         "Saves", "BIOS" and "Logs" are not searched for games.
          Nintendo   Game Boy (.gb .gbc)  Game Boy Advance (.gba)
                     Virtual Boy (.vb)  NES (.nes)
                     Famicom Disk System (.fds)
                     Super Nintendo (.sfc .smc)
+                    Nintendo 64 (.n64 .z64 .v64)
          Sega       SG-1000 (.sg)  Master System (.sms)
                     Game Gear (.gg)  Mega Drive (.md .gen .smd)
                     32X (.32x)  Mega CD (disc)
@@ -20,7 +22,7 @@ GAMES    In Finder, drag games you own into the "Games" folder.
          One game per .zip works too, but not for discs.
          A game that is just called .bin or .rom needs a folder with the
          name of its console:
-             Games/Atari 2600/Space Rocks.bin
+             Atari 2600/Space Rocks.bin
 
 DISCS    Keep the .cue and all its .bin files together, or use .iso or
          .chd. A .chd is taken for a PlayStation game, unless it is in a
@@ -28,6 +30,10 @@ DISCS    Keep the .cue and all its .bin files together, or use .iso or
          Several discs: write the names of their .cue files into a text
          file, one per line, and call it Name of the Game.m3u
          While playing, SELECT + L2 + R2 puts in the next disc.
+
+2ND CARD A card in slot TF2 can hold more games. Format it as exFAT or
+         FAT32 and use any folders you like. Put it in while the
+         handheld is off. Saves, settings and BIOS stay on this card.
 
 BIOS     Some consoles need a file from the real machine, with exactly
          this name, in the folder "BIOS":
@@ -43,7 +49,7 @@ BIOS     Some consoles need a file from the real machine, with exactly
              Odyssey 2            o2rom.bin
          PlayStation runs without. If a game won't, try scph5501.bin.
 
-PICTURES Put a .png or .jpg with the name of the game into "Games":
+PICTURES Put a .png or .jpg with the name of the game into any folder:
              Games/Space Cat (Europe).gb
              Games/Space Cat.png
          What is in brackets doesn't matter, nor do capitals or dots.
@@ -51,10 +57,14 @@ PICTURES Put a .png or .jpg with the name of the game into "Games":
          the game, while the shelf is on screen. Once played, the
          shelf shows where the game was left off.
 
+N64      The left stick is the control stick, the right stick the yellow
+         C buttons (X is also C up, Y is C left). Z is L2 or R2.
+
 SETTINGS With the games on screen, hold START + SELECT for one second.
          The first time, you make a PIN. Do it before a child does.
          "Choose games" says which are on the shelf: A shows or hides
-         one, X hides them all or puts them all back.
+         one, X hides all in the list or puts them all back. Y finds
+         games by name or console, or lists only those on the shelf.
          Forgot the PIN? It is in settings.ini on this card:
          right-click it, Open With, TextEdit.
 

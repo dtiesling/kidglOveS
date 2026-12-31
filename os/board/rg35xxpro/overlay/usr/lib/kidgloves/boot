@@ -12,10 +12,12 @@ ready() { [ -e /tmp/card-ready ] || { echo $state > /tmp/card-ready.new; mv /tmp
 trap ready EXIT
 trouble() { stamp "TROUBLE: $*"; state=trouble; mount -t tmpfs tmpfs /games; }
 
-# The card we were started from, by label: a second card is never touched.
+# The card we were started from, by label. The second one may be an old kidglOveS card with the
+# same label, so the first slot (always mmcblk0) goes first, and has three seconds to show up.
 boot=
 for try in $(seq 300); do
-	boot=$(blkid -L KGBOOT) && break
+	[ "$(blkid -s LABEL -o value /dev/mmcblk0p1)" = KGBOOT ] && boot=/dev/mmcblk0p1 && break
+	if [ ! -e /sys/class/mmc_host/mmc0 ] || [ $try -gt 100 ]; then boot=$(blkid -L KGBOOT) && break; fi
 	sleep 0.03
 done
 stamp "card found: $boot"
@@ -68,8 +70,37 @@ setup_card() {
 	# Again after an update, when there is something new in it
 	cmp -s /usr/share/kidgloves/readme.txt "/games/READ ME.txt" || cp /usr/share/kidgloves/readme.txt "/games/READ ME.txt"
 }
+
+# A card in the second slot can hold more games. It is only ever read: saves and settings are on
+# the first. Nothing tells whether the slot is empty, so that is what half a second without a card means.
+second_card() {
+	second=
+	for try in $(seq 25); do
+		for d in /sys/class/block/mmcblk[0-9] /sys/class/block/vd[a-z]; do
+			[ -e "$d" ] && [ "/dev/${d##*/}" != "$disk" ] && second=/dev/${d##*/} && break 2
+		done
+		sleep 0.02
+	done
+	[ -n "$second" ] || { stamp "no second card"; return; }
+	# Partitions can show up a moment after the card: this returns when they are all there.
+	for try in $(seq 25); do [ -b "$second" ] && break; sleep 0.02; done
+	blockdev --rereadpt "$second" || sleep 0.2
+	# The biggest one that can be read; a Mac may put a small one of its own first. Some cards have
+	# no partitions at all.
+	parts=$(for part in "$second"?*; do
+		[ -b "$part" ] && echo "$(cat /sys/class/block/${part##*/}/size) $part"
+	done | sort -rn | cut -d' ' -f2)
+	for part in $parts "$second"; do
+		mount -t vfat -o ro,noatime,utf8,shortname=mixed "$part" /games2 2>/dev/null \
+			|| mount -t exfat -o ro,noatime "$part" /games2 2>/dev/null || continue
+		stamp "second card: $part"
+		return
+	done
+	stamp "second card $second: not FAT32 or exFAT"
+}
 setup_card
 stamp "card ready"
+second_card
 ready
 
 # Logs go to the card, since nobody has a serial cable. Not before the games are on screen:

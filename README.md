@@ -71,19 +71,24 @@ You need an RG35XX Pro, a spare microSD card (4 GB or more) and a computer with 
 ## Add games
 
 1. Hold START + SELECT and choose **Turn off**, then put the card in your computer.
-2. Copy games you own into the `Games` folder of the drive called **KIDGLOVES**. Leave the other
-   drive, KGBOOT, alone: that is the system.
+2. Copy games you own onto the drive called **KIDGLOVES**. Use the `Games` folder or any folders of your own:
+   they are all searched, however deep, except `Saves`, `BIOS` and `Logs`. Leave the other drive, KGBOOT,
+   alone: that is the system.
 3. For a cover, add a `.png` or `.jpg` with the same name as the game, such as `Space Cat.png` for
    `Space Cat.gb`. Without one, the handheld takes a picture from the first ten seconds of the game
    while the shelf is on screen. Once played, the shelf shows where the game was left off.
 4. Eject both drives before taking the card out.
 
-kidglOveS plays the major consoles up to the first PlayStation, and the handhelds of that time and a
-little after:
+**More room:** a second microSD card in the **TF2** slot can hold more games. Format it as exFAT or FAT32 and
+copy games and covers onto it, in any folders you like. Put it in while the handheld is off. It is only ever
+read: saves, settings and `BIOS` files stay on the first card. This is new and has not been tried on the handheld yet.
+
+kidglOveS plays the major consoles up to the first PlayStation and the Nintendo 64, and the handhelds of
+that time and a little after:
 
 | | |
 |---|---|
-| **Nintendo** | Game Boy, Game Boy Color, Game Boy Advance, Virtual Boy, NES, Famicom Disk System, Super Nintendo |
+| **Nintendo** | Game Boy, Game Boy Color, Game Boy Advance, Virtual Boy, NES, Famicom Disk System, Super Nintendo, Nintendo 64 |
 | **Sega** | SG-1000, Master System, Game Gear, Mega Drive (Genesis), Mega CD (Sega CD), 32X |
 | **Sony** | PlayStation |
 | **NEC** | PC Engine (TurboGrafx-16), PC Engine CD |
@@ -98,7 +103,8 @@ included except 2048.
 ## Good to know
 
 - **Choosing games:** hold START + SELECT and pick **Choose games**. A shows or hides one game, and X hides
-  them all, or shows them all when every game is hidden.
+  every game in the list, or shows them all when every one is hidden. Left and right turn the page, and holding
+  up or down keeps scrolling. Y finds games by name or console, or lists only those on the shelf.
 - **Power button:** turns the screen off. After three minutes the handheld saves and powers down.
 - **Forgot the PIN?** It is in `settings.ini` on the KIDGLOVES drive. Limits stop a child with the
   handheld, not one with a computer.
@@ -107,7 +113,9 @@ included except 2048.
   What the game saved by itself is kept, except the best score in 2048.
 - **If the power is cut mid-game,** at most about half a minute of play is lost.
 - **Daylight saving:** change the clock by hand.
-- **Not supported yet:** HDMI output and a second card.
+- **Nintendo 64** is new and has not been tried on the handheld yet. Its [buttons](docs/consoles.md#nintendo-64) are
+  listed with the consoles.
+- **Not supported yet:** HDMI output.
 - **Something wrong?** [Open an issue](../../issues) and describe what you saw. The files in the
   `Logs` folder help; they hold hardware details and the names of your games.
 
@@ -123,8 +131,8 @@ files in `os/board/rg35xxpro` come from ROCKNIX (commit `36fdfa07eb63`, GPL-2.0;
 named in each patch). The patches were only refreshed so they apply exactly.
 
 The emulators are Gambatte, mGBA, FCEUmm, Snes9x, Genesis Plus GX, PicoDrive, PCSX ReARMed, Beetle (PCE Fast,
-NeoPop, Cygne and VB), Geolith, Stella, a5200, ProSystem, Handy, Gearcoleco, FreeIntv, O2EM and vecx, as
-libretro cores.
+NeoPop, Cygne and VB), Geolith, Stella, a5200, ProSystem, Handy, Gearcoleco, FreeIntv, O2EM, vecx and
+Mupen64Plus-Next, as libretro cores. Mesa and its Panfrost driver run the graphics chip.
 
 Font: Fredoka (SIL OFL 1.1). Libraries in `launcher/vendor`: stb (public domain), libretro.h (MIT).
 

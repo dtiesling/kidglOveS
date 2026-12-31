@@ -22,6 +22,17 @@ State state;
 Game *games;
 int ngames;
 static char root[200];
+static char second[200];                   /* the second card. Empty: none */
+
+/* Games can be anywhere on a card. Their ids leave out the folder Games, so a game keeps its saves when it
+ * moves from there to the same folder outside, or to the other card. */
+#define PLACES 4
+static const char *place(int i)
+{
+    static char p[PLACES][220];
+    snprintf(p[i], sizeof p[i], "%s%s", i < 2 ? root : second, i % 2 ? "" : "/Games");
+    return p[i];
+}
 
 #define TV (4.f / 3)
 static const System systems[] = {
@@ -33,6 +44,7 @@ static const System systems[] = {
     { "NES", "NES", "fceumm", "nes unf unif", TV, "nintendo famicom fc" },
     { "Famicom Disk System", "FDS", "fceumm", "fds", TV, .needs = "disksys.rom" },
     { "Super Nintendo", "SNES", "snes9x", "sfc smc", TV, "supernes superfamicom sfc" },
+    { "Nintendo 64", "N64", "mupen64plus_next", "n64 z64 v64", TV, "ultra64", .n64 = true },
     /* Sega */
     { "SG-1000", "SG", "genesis_plus_gx", "sg", TV },
     { "Master System", "SMS", "genesis_plus_gx", "sms", TV, "segamastersystem" },
@@ -291,6 +303,12 @@ void settings_save(void)
             l->bed_start / 60, l->bed_start % 60, l->bed_end / 60, l->bed_end % 60);
     fprintf(f, "loudest_volume=%d\r\nbrightness=%d\r\n", settings.max_volume, settings.brightness);
     for (int i = 0; i < ngames; i++) if (games[i].hidden) fprintf(f, "hide=%s\r\n", games[i].id);
+    /* Those that aren't here now stay hidden: the second card may be back tomorrow. */
+    for (const char *h = hidden ? hidden + 1 : ""; *h; h += strcspn(h, "\n") + 1) {
+        int n = strcspn(h, "\n"), i = 0;
+        while (i < ngames && (strncmp(games[i].id, h, n) || games[i].id[n])) i++;
+        if (n && i == ngames) fprintf(f, "hide=%.*s\r\n", n, h);
+    }
     fclose(f);
     snprintf(p, sizeof p, "%s/settings.ini", root);
     file_save(p, out, n, false);
@@ -391,7 +409,7 @@ static const System *zip_system(const char *path, long long size, const char *id
 
 bool game_built_in(const Game *g) { return g->sys == &builtin; }
 
-void game_path(const Game *g, char path[512]) { snprintf(path, 512, "%s/Games/%s", root, g->id); }
+void game_path(const Game *g, char path[512]) { snprintf(path, 512, "%s/%s", place(g->place), g->id); }
 
 unsigned char *game_load(const Game *g, size_t *size, char ext[8], char path[512])
 {
@@ -428,7 +446,7 @@ static void pretty_name(const char *file, char *out, size_t max)
     } else snprintf(out, max, "%.127s", b);
 }
 
-static void add_game(const char *id, const char *name, const System *s)
+static void add_game(const char *id, const char *name, const System *s, int where)
 {
     if (ngames % 64 == 0) {
         Game *g = realloc(games, (ngames + 64) * sizeof *g);
@@ -439,12 +457,13 @@ static void add_game(const char *id, const char *name, const System *s)
     snprintf(g->id, sizeof g->id, "%s", id);
     snprintf(g->name, sizeof g->name, "%s", name);
     g->sys = s;
+    g->place = where;
     g->hidden = is_hidden(id);
     g->looked = false;
 }
 
-/* Every picture in Games/, for those whose name isn't exactly that of the game. */
-static char (*pics)[256];
+/* Every picture on the cards, for those whose name isn't exactly that of the game. */
+static struct { char id[256]; int place; } *pics;
 static int npics;
 
 static bool is_picture(const char *file)
@@ -453,14 +472,15 @@ static bool is_picture(const char *file)
     return dot && (!strcasecmp(dot, ".png") || !strcasecmp(dot, ".jpg") || !strcasecmp(dot, ".jpeg"));
 }
 
-static void add_picture(const char *id)
+static void add_picture(const char *id, int where)
 {
     if (npics % 64 == 0) {
         void *p = realloc(pics, (npics + 64) * sizeof *pics);
         if (!p) return;
         pics = p;
     }
-    snprintf(pics[npics++], sizeof *pics, "%s", id);
+    snprintf(pics[npics].id, sizeof pics[npics].id, "%s", id);
+    pics[npics++].place = where;
 }
 
 /* The same letters and digits: "Super Mario Bros." and "super_mario_bros" */
@@ -491,21 +511,42 @@ static void add_part(const char *name, void *list)
 
 static int by_part(const void *a, const void *b) { return strcasecmp(a, b); }
 
-static void drop_parts(void)
+/* From the games of one place, which start at "first" */
+static void drop_parts(int first)
 {
-    int kept = 0;
+    int kept = first;
     if (!nparts) return;
     qsort(parts, nparts, sizeof *parts, by_part);
-    for (int i = 0; i < ngames; i++)
+    for (int i = first; i < ngames; i++)
         if (!bsearch(games[i].id, parts, nparts, sizeof *parts, by_part)) games[kept++] = games[i];
     ngames = kept;
 }
 
-static void scan(const char *sub, int depth)
+/* Folders without games: our own, and what a computer keeps deleted files in */
+static bool no_games(const char *folder, bool top)
+{
+    static const char *ours[] = { "Games", "Saves", "BIOS", "Logs" };       /* Games is a place of its own */
+    for (int i = 0; top && i < 4; i++) if (!strcasecmp(folder, ours[i])) return true;
+    return !strcasecmp(folder, "$RECYCLE.BIN");
+}
+
+/* README.md is no Mega Drive game. Those start with addresses, and those have zeros in them. */
+static bool is_text(const char *path)
+{
+    const char *dot = strrchr(path, '.');
+    char b[256];
+    if (!dot || strcasecmp(dot, ".md")) return false;
+    int fd = open(path, O_RDONLY | O_CLOEXEC);
+    ssize_t n = fd < 0 ? 0 : read(fd, b, sizeof b);
+    if (fd >= 0) close(fd);
+    return n > 0 && !memchr(b, 0, n);
+}
+
+static void scan(int where, const char *sub, int depth)
 {
     char dir[512];
     struct dirent *e;
-    snprintf(dir, sizeof dir, "%s/Games%s%s", root, *sub ? "/" : "", sub);
+    snprintf(dir, sizeof dir, "%s%s%s", place(where), *sub ? "/" : "", sub);
     DIR *d = opendir(dir);
     while (d && (e = readdir(d))) {
         char id[256], path[800], name[128];
@@ -514,18 +555,38 @@ static void scan(const char *sub, int depth)
         if (snprintf(id, sizeof id, "%s%s%s", sub, *sub ? "/" : "", e->d_name) >= (int)sizeof id) continue;
         snprintf(path, sizeof path, "%s/%s", dir, e->d_name);
         if (stat(path, &st)) continue;
-        if (S_ISDIR(st.st_mode)) { if (depth < 5) scan(id, depth + 1); continue; }
-        if (is_picture(e->d_name)) { add_picture(id); continue; }
+        if (S_ISDIR(st.st_mode)) {
+            if (depth < 32 && !no_games(e->d_name, where % 2 && !depth)) scan(where, id, depth + 1);
+            continue;
+        }
+        if (is_picture(e->d_name)) { add_picture(id, where); continue; }
         const char *dot = strrchr(e->d_name, '.');
         bool disc = disc_file(e->d_name);
         if (disc) disc_parts(path, add_part, id);
         const System *s = disc ? system_for_disc(path, id)
                         : dot && !strcasecmp(dot, ".zip") ? zip_system(path, st.st_size, id) : system_for(e->d_name, id);
-        if (!s) continue;
+        if (!s || is_text(path)) continue;
         pretty_name(e->d_name, name, sizeof name);
-        add_game(id, name, s);
+        add_game(id, name, s, where);
     }
     if (d) closedir(d);
+}
+
+/* The same id in two places is one game, with one set of saves. The first place counts. */
+static int by_id(const void *a, const void *b)
+{
+    const Game *x = a, *y = b;
+    int c = strcasecmp(x->id, y->id);
+    return c ? c : x->place - y->place;
+}
+
+static void drop_doubles(void)
+{
+    int kept = 0;
+    qsort(games, ngames, sizeof *games, by_id);
+    for (int i = 0; i < ngames; i++)
+        if (!kept || games[i].place == games[kept - 1].place || strcasecmp(games[i].id, games[kept - 1].id)) games[kept++] = games[i];
+    ngames = kept;
 }
 
 static int by_name(const void *a, const void *b)
@@ -564,10 +625,15 @@ static int recent_read(char ids[RECENT][256])
 void library_scan(void)
 {
     char ids[RECENT][256];
-    ngames = npics = nparts = 0;
-    add_game("builtin/2048", "2048", &builtin);
-    scan("", 0);
-    drop_parts();
+    ngames = npics = 0;
+    add_game("builtin/2048", "2048", &builtin, 0);
+    for (int i = 0; i < (*second ? PLACES : 2); i++) {
+        int first = ngames;
+        nparts = 0;
+        scan(i, "", 0);
+        drop_parts(first);
+    }
+    drop_doubles();
     qsort(games, ngames, sizeof *games, by_name);
     for (int i = recent_read(ids) - 1; i >= 0; i--) to_front(ids[i], 0);
 }
@@ -590,6 +656,14 @@ void save_path(const Game *g, const char *ext, char out[512])
     char flat[256];
     snprintf(flat, sizeof flat, "%s", g->id);
     for (char *p = flat; *p; p++) if (*p == '/') *p = '~';
+    /* The card takes names of up to 255 letters, and there is ".state.new" to come. */
+    if (strlen(flat) > 240) {
+        unsigned h = 2166136261u;
+        for (const char *p = flat; *p; p++) h = (h ^ (unsigned char)*p) * 16777619u;
+        int n = 230;
+        while (n && (flat[n] & 0xc0) == 0x80) n--;          /* not in the middle of a letter */
+        snprintf(flat + n, sizeof flat - n, "~%08x", h);
+    }
     snprintf(out, 512, "%s/Saves/%s.%s", root, flat, ext);
 }
 
@@ -761,7 +835,7 @@ Image game_picture(const Game *g, int w, int h)
     char p[600];
     size_t n;
     for (int i = 0; i < 5; i++) {
-        snprintf(p, sizeof p, "%s/Games/%s", root, g->id);
+        snprintf(p, sizeof p, "%s/%s", place(g->place), g->id);
         char *dot = strrchr(p, '.');
         if (!dot || dot < strrchr(p, '/')) break;
         snprintf(dot + 1, p + sizeof p - dot - 1, "%s", ext[i]);
@@ -770,11 +844,11 @@ Image game_picture(const Game *g, int w, int h)
         if (im.px) return im;
     }
     for (int i = 0; i < npics; i++) {
-        const char *file = strrchr(pics[i], '/');
+        const char *file = strrchr(pics[i].id, '/');
         char name[128];
-        pretty_name(file ? file + 1 : pics[i], name, sizeof name);
+        pretty_name(file ? file + 1 : pics[i].id, name, sizeof name);
         if (!same_name(name, g->name)) continue;
-        snprintf(p, sizeof p, "%s/Games/%s", root, pics[i]);
+        snprintf(p, sizeof p, "%s/%s", place(pics[i].place), pics[i].id);
         Image im = cover(g, p, w, h);
         if (im.px) return im;
     }
@@ -791,10 +865,11 @@ Image game_picture(const Game *g, int w, int h)
     return shrink(im, w, h);
 }
 
-void store_init(const char *r)
+void store_init(const char *r, const char *r2)
 {
     char p[300];
     snprintf(root, sizeof root, "%s", r);
+    snprintf(second, sizeof second, "%s", r2 ? r2 : "");
     snprintf(p, sizeof p, "%s/Games", root); mkdir(p, 0755);
     snprintf(p, sizeof p, "%s/Saves", root); mkdir(p, 0755);
     mkdir(bios_folder(), 0755);

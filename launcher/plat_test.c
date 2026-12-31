@@ -3,6 +3,8 @@
  *   wait N          let N frames pass
  *   press A         tap (or: press START+SELECT)
  *   hold A N        hold for N frames
+ *   keep A N        the same, but without letting go at the end
+ *   stick X Y N     push the left stick for N frames, X and Y in percent; cstick: the right one
  *   shot FILE       save what is on screen as a PPM
  *   background      let frames pass until the launcher's other processes are done
  *   battery N       set the charge (-1: unknown)
@@ -25,11 +27,14 @@ static struct {
     long long us, start;
     int pos, left, battery;
     unsigned hold;
+    bool keep;
+    Stick push[2];
     bool clock_ok, screen, done, charging;
     Px shown[W * H];
 } *t;
 static char *script;
-unsigned keys_held;
+unsigned keys_held, keys_stick;
+Stick sticks[2];
 
 bool plat_init(void)
 {
@@ -81,6 +86,12 @@ void plat_clock_not_before(long long e)
     t->start += e - now;
 }
 
+static unsigned stick_keys(Stick s)
+{
+    const int half = 32767 / 2;
+    return (s.x < -half ? K_LEFT : s.x > half ? K_RIGHT : 0) | (s.y < -half ? K_UP : s.y > half ? K_DOWN : 0);
+}
+
 static unsigned parse_keys(const char *s)
 {
     static const char *names[] = { "UP", "DOWN", "LEFT", "RIGHT", "A", "B", "X", "Y", "L1", "R1", "L2", "R2",
@@ -120,6 +131,8 @@ unsigned plat_poll(void)
         else t->pos += used;
         sscanf(line, "%31s %199s %d", cmd, arg, &n);
         t->hold = 0;
+        t->keep = !strcmp(cmd, "keep");
+        memset(t->push, 0, sizeof t->push);
         if (!strcmp(cmd, "end")) { fflush(stdout); _exit(t->done ? 0 : (t->done = true, 77)); }
         else if (!strcmp(cmd, "wait")) t->left = atoi(arg);
         else if (!strcmp(cmd, "background")) {
@@ -127,16 +140,26 @@ unsigned plat_poll(void)
             if (waitid(P_ALL, 0, &si, WEXITED | WNOHANG | WNOWAIT) == 0) { t->pos -= used; t->left = 1; usleep(500); }
         }
         else if (!strcmp(cmd, "shot")) shot(arg);
+        else if (!strcmp(cmd, "stick") || !strcmp(cmd, "cstick")) {
+            Stick *s = &t->push[cmd[0] == 'c'];
+            sscanf(line, "%*s %d %d %d", &s->x, &s->y, &t->left);
+            s->x = s->x * 32767 / 100;
+            s->y = s->y * 32767 / 100;
+        }
         else if (!strcmp(cmd, "battery")) t->battery = atoi(arg);
         else if (!strcmp(cmd, "charging")) t->charging = atoi(arg);
-        else if (!strcmp(cmd, "hold") || !strcmp(cmd, "press")) {
+        else if (!strcmp(cmd, "hold") || t->keep || !strcmp(cmd, "press")) {
             t->hold = parse_keys(arg);
-            t->left = cmd[0] == 'h' ? n : 4;
+            t->left = cmd[0] == 'p' ? 4 : n;
             break;
         } else if (cmd[0] && cmd[0] != '#') { fprintf(stderr, "test script: %s?\n", cmd); abort(); }
     }
     /* let go for the last two frames, so that two taps in a row are two taps */
-    keys_held = t->left > 2 ? t->hold : 0;
+    keys_held = t->left > 2 || t->keep ? t->hold : 0;
+    memcpy(sticks, t->push, sizeof sticks);
+    unsigned stick = stick_keys(sticks[0]);
+    keys_stick = stick & ~keys_held;
+    keys_held |= stick;
     t->left--;
     return keys_held & ~before;
 }

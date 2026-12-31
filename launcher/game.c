@@ -1,5 +1,6 @@
 #define _GNU_SOURCE
 #include "game.h"
+#include "gpu.h"
 #include "plat.h"
 #include "screens.h"
 #include "vendor/libretro.h"
@@ -118,6 +119,11 @@ static void widen(const void *row, int w, Px *out)
 static void on_video(const void *data, unsigned w, unsigned h, size_t pitch)
 {
     static Px row[2][W];
+    if (gpu_used()) {                      /* a new one is ready there, or not */
+        bool fresh = data == RETRO_HW_FRAME_BUFFER_VALID;
+        data = gpu_picture(fresh ? w : 0, fresh ? h : 0, &w, &h);
+        pitch = w * sizeof(uint32_t);
+    }
     if (!data || data == RETRO_HW_FRAME_BUFFER_VALID || !w || !h || h > 4096) return;
     layout(w, h);
     if (out_h < H || out_w < W) memset(fb, 0, sizeof fb);
@@ -195,18 +201,28 @@ static void play_sound(void)
 /* ---- buttons ---- */
 static unsigned pad;                       /* what the game is allowed to see */
 
+/* Each button of the usual controller, and which of ours it is. On the Nintendo 64, A is A and B is B, whatever
+ * their places, because games ask for them by name. Its yellow C buttons are the right stick, and X and Y for the
+ * two that are used most: up and left. Z is below on either side. */
+static const unsigned usual_keys[14] = {
+    K_B, K_Y, K_SELECT, K_START, K_UP, K_DOWN, K_LEFT, K_RIGHT, K_A, K_X, K_L1, K_R1, K_L2, K_R2 };
+static const unsigned n64_keys[14] = {     /* the emulator's names for them: see "alt-map" there */
+    /* A */ K_A, /* B */ K_B, /* L */ K_L1, K_START, K_UP, K_DOWN, K_LEFT, K_RIGHT, /* C down */ 0, /* C up */ K_X,
+    /* C left */ K_Y, /* C right */ 0, /* Z */ K_L2 | K_R2, /* R */ K_R1 };
+
 static int16_t on_input(unsigned port, unsigned device, unsigned index, unsigned id)
 {
-    static const unsigned key[16] = {
-        K_B, K_Y, K_SELECT, K_START, K_UP, K_DOWN, K_LEFT, K_RIGHT, K_A, K_X, K_L1, K_R1, K_L2, K_R2, 0, 0 };
-    (void)index;
-    if (port || device != RETRO_DEVICE_JOYPAD) return 0;
+    const unsigned *key = game->sys->n64 ? n64_keys : usual_keys;
+    if (port) return 0;
+    if (device == RETRO_DEVICE_ANALOG && game->sys->n64 && index <= RETRO_DEVICE_INDEX_ANALOG_RIGHT)
+        return id == RETRO_DEVICE_ID_ANALOG_X ? sticks[index].x : id == RETRO_DEVICE_ID_ANALOG_Y ? sticks[index].y : 0;
+    if (device != RETRO_DEVICE_JOYPAD) return 0;
     if (id == RETRO_DEVICE_ID_JOYPAD_MASK) {
         int16_t m = 0;
         for (int i = 0; i < 14; i++) if (pad & key[i]) m |= 1 << i;
         return m;
     }
-    return id < 16 && (pad & key[id]);
+    return id < 14 && (pad & key[id]);
 }
 
 static void on_poll(void) {}
@@ -243,6 +259,8 @@ static void usuals_set(const struct retro_variable *v)
     }
 }
 
+static const char *tmp_dir(void) { const char *t = getenv("KG_TMP"); return t ? t : "/tmp"; }
+
 static bool on_env(unsigned cmd, void *data)
 {
     static const char *options[][2] = {
@@ -252,6 +270,14 @@ static bool on_env(unsigned cmd, void *data)
         { "vb_3dmode", "anaglyph" },                    /* only the left eye's picture, in red on black: */
         { "vb_anaglyph_preset", "disabled" },
         { "vb_color_mode", "black & red" },
+        /* As big as the real picture: twice that fits the screen exactly, and more is too much for the chip. */
+        { "mupen64plus-43screensize", "320x240" },
+        /* Copying pictures and depth back for the game to look at takes long. Games known to need it get it anyway. */
+        { "mupen64plus-EnableCopyColorToRDRAM", "Off" },
+        { "mupen64plus-EnableCopyDepthToRDRAM", "Off" },
+        { "mupen64plus-HybridFilter", "False" },
+        { "mupen64plus-FrameDuping", "True" },          /* to be told when there is no new picture */
+        { "mupen64plus-alt-map", "True" },
     };
     switch (cmd) {
     case RETRO_ENVIRONMENT_SET_PIXEL_FORMAT:
@@ -261,7 +287,8 @@ static bool on_env(unsigned cmd, void *data)
         *(bool *)data = true;
         return true;
     case RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY:
-        *(const char **)data = bios_folder();
+        /* That of the Nintendo 64 needs nothing from there, but writes a big list of games into it every time. */
+        *(const char **)data = game->sys->n64 ? tmp_dir() : bios_folder();
         return true;
     case RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY:
         *(const char **)data = saves_dir;
@@ -269,6 +296,8 @@ static bool on_env(unsigned cmd, void *data)
     case RETRO_ENVIRONMENT_GET_LOG_INTERFACE:
         ((struct retro_log_callback *)data)->log = on_log;
         return true;
+    case RETRO_ENVIRONMENT_SET_HW_RENDER:
+        return gpu_open(data);
     case RETRO_ENVIRONMENT_SET_DISK_CONTROL_INTERFACE:
         discs = data ? *(struct retro_disk_control_callback *)data : (struct retro_disk_control_callback){0};
         return true;
@@ -472,9 +501,9 @@ static GameEnd leave(GameEnd e, const Px *last)
 /* Some emulators only take files, and name their saves after them. */
 static bool unpack(const void *data, size_t size, const char *ext, char path[512])
 {
-    const char *tmp = getenv("KG_TMP"), *name = strrchr(game->id, '/');
+    const char *name = strrchr(game->id, '/');
     char dir[256];
-    snprintf(dir, sizeof dir, "%s/game", tmp ? tmp : "/tmp");
+    snprintf(dir, sizeof dir, "%s/game", tmp_dir());
     mkdir(dir, 0755);
     DIR *d = opendir(dir);                 /* this is memory: only one at a time */
     for (struct dirent *e; d && (e = readdir(d));) {
@@ -509,6 +538,7 @@ static bool insert(void)
     gi.path = path;
     if (!core.load(game_built_in(game) ? NULL : &gi)) { printf("%s: the emulator said no\n", game->id); return false; }
     core.av_info(&av);
+    if (!gpu_start(av.geometry.max_width, av.geometry.max_height)) return false;
     want_aspect = game->sys->aspect;
     core.port_device(0, RETRO_DEVICE_JOYPAD);
     printf("%s: %ux%u %.2f fps %.0f Hz\n", game->id, av.geometry.base_width, av.geometry.base_height,
@@ -524,6 +554,7 @@ static GameEnd play(void)
     if (!insert()) return GAME_BROKEN;
     sram_load();
     disc_restore();
+    if (gpu_used()) { core.run(); in_n = 0; }          /* it only gets everything ready now, and can't go on before that */
     progress_load();
     sound_on = sound_open();
 
@@ -541,6 +572,7 @@ static GameEnd play(void)
         unsigned k = plat_poll();
         swallow &= keys_held;
         pad = keys_held & ~swallow;
+        if (game->sys->n64) pad &= ~keys_stick;            /* it has a stick of its own */
         if (volume_keys(k)) volume_until = plat_ms() + 1500;
         if ((k & NEXT_DISC) && (pad & NEXT_DISC) == NEXT_DISC && (disc = disc_next())) {
             lid = LID_OPEN;
