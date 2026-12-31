@@ -7,7 +7,7 @@ original card out and keep it safe: putting it back is how you undo all of this.
 ## Write the card on your Mac
 
 1. Install [balenaEtcher](https://etcher.balena.io) and put the spare card in your Mac.
-2. Choose "Flash from file" and pick `kidgloves-rg35xxpro.img.gz`. There is no need to unpack it.
+2. Choose "Flash from file" and pick the `kidgloves-rg35xxpro-vX.Y.Z.img.gz` you downloaded. There is no need to unpack it.
    If your browser already did, the `.img` file works just as well.
 3. Choose the card as the target. **Check its size and name**: everything on it goes.
 4. Flash, and allow it when macOS asks for your password or for access to the card.
@@ -21,11 +21,12 @@ card slot) whose size matches:
 
     diskutil list
 
-Then write it, with your card's number in place of `N` both times. **The wrong number erases
+Then write it, with the version you downloaded in place of `X.Y.Z` and your card's number in place of
+`N` both times. **The wrong number erases
 the wrong disk.** Nothing is shown while it works; Ctrl-T shows progress.
 
     diskutil unmountDisk /dev/diskN
-    gunzip -c ~/Downloads/kidgloves-rg35xxpro.img.gz | sudo dd of=/dev/rdiskN bs=4m
+    gunzip -c ~/Downloads/kidgloves-rg35xxpro-vX.Y.Z.img.gz | sudo dd of=/dev/rdiskN bs=4m
     diskutil eject /dev/diskN
 
 </details>

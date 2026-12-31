@@ -18,7 +18,8 @@ work=$root/build
 src=$work/release/src
 out=$work/release/output
 dist=$work/release/$tag
-image=kidgloves-rg35xxpro.img.gz
+image=kidgloves-rg35xxpro.img.gz                  # as the build calls it
+asset=kidgloves-rg35xxpro-$tag.img.gz              # as people download it
 notes=docs/releases/$tag.md
 
 has_tag() { git rev-parse -q --verify "refs/tags/$tag" >/dev/null; }
@@ -72,8 +73,8 @@ build() {
 	make -C "$src" WORK="$work" OUT="$out" qemu
 
 	mkdir -p "$dist"
-	cp "$out/images/$image" "$dist/"
-	(cd "$dist" && sha256sum "$image" > "$image.sha256")
+	cp "$out/images/$image" "$dist/$asset"
+	(cd "$dist" && sha256sum "$asset" > "$asset.sha256")
 	git worktree remove --force "$src"
 	echo "release: $tag is built and tested, not published yet:"
 	ls -lh "$dist"
@@ -83,10 +84,10 @@ publish() {
 	local flags=()
 	cd "$root"
 	[ -s "$notes" ] || die "no release notes in $notes"
-	(cd "$dist" && sha256sum -c "$image.sha256") || die "no intact image in $dist; run 'build' first"
+	(cd "$dist" && sha256sum -c "$asset.sha256") || die "no intact image in $dist; run 'build' first"
 	case $tag in *-*) flags+=(--prerelease) ;; esac
 	gh release create "$tag" --verify-tag --title "kidglOveS $tag" --notes-file "$notes" \
-		${flags[@]+"${flags[@]}"} "$dist/$image" "$dist/$image.sha256"
+		${flags[@]+"${flags[@]}"} "$dist/$asset" "$dist/$asset.sha256"
 }
 
 case $cmd in

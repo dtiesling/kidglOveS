@@ -47,7 +47,7 @@ Write them to `docs/releases/vX.Y.Z.md`, on a new branch from `origin/main`. Say
 plain style of the README, not as a list of commits. For the first release, describe what it is.
 End with:
 
-- How to install: write `kidgloves-rg35xxpro.img.gz` to a spare microSD card, which **erases the
+- How to install: write `kidgloves-rg35xxpro-vX.Y.Z.img.gz` to a spare microSD card, which **erases the
   card**, with a link to `docs/first-test.md` at the tag.
 - Any warning in the README's status section that still applies.
 - That Snes9x, Genesis Plus GX and PicoDrive are included and may not be used commercially, so the image
