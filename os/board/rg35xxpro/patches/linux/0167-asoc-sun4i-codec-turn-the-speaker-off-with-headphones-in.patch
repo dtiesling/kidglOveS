@@ -1,0 +1,16 @@
+Subject: [PATCH] ASoC: sun4i-codec: turn the speaker off with headphones in
+
+The headphone jack only drove the "Headphone" pin. Speaker and headphones
+share LINEOUT, so the speaker amplifier stayed on until userspace switched it
+off. Nothing does that here: let the jack drive the "Speaker" pin too.
+---
+diff --git a/sound/soc/sunxi/sun4i-codec.c b/sound/soc/sunxi/sun4i-codec.c
+--- a/sound/soc/sunxi/sun4i-codec.c
++++ b/sound/soc/sunxi/sun4i-codec.c
+@@ -1589,5 +1589,6 @@
+ 
+ static struct snd_soc_jack_pin sun4i_headphone_jack_pins[] = {
+ 	{ .pin = "Headphone", .mask = SND_JACK_HEADPHONE },
++	{ .pin = "Speaker", .mask = SND_JACK_HEADPHONE, .invert = true },
+ };
+ 

@@ -53,7 +53,7 @@ Tick these off:
 - [ ] With a second card in TF2 that has games in some folder (try exFAT and FAT32), they are on the shelf and play. `Logs/boot.txt` has a line starting with `second card:`
 - [ ] Without it, they are gone from the shelf, and back with their saves when it is back
 - [ ] Volume buttons; loudest volume in the grown-ups' menu
-- [ ] Headphones silence the speaker
+- [ ] Headphones play and silence the speaker, also when plugged in before a game starts; the speaker is back when they come out. `Logs/launcher.txt` has a line `headphones: in` or `headphones: out` each time
 - [ ] Brightness in the grown-ups' menu
 - [ ] **Start a game over** in the grown-ups' menu: the game begins at its title
 - [ ] Power button: screen off, and on again
