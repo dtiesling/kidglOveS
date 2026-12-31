@@ -377,6 +377,36 @@ def all_games():
     assert hidden() == 0, "some games are still hidden"
     return c
 
+def find_games():
+    """The list of games: pages, holding down, and finding by name, console and what is on the shelf."""
+    c = Card("find", roms=False)
+    g = c.dir / "Games"; g.mkdir()
+    for i in range(30): (g / f"Game {i:02}.nes").write_bytes(b"x")
+    for n in ("Pokémon - Red.gb", "Other.gb"): (g / n).write_bytes(b"x")
+    ini = c.dir / "settings.ini"
+    order = ["builtin/2048"] + [f"Game {i:02}.nes" for i in range(30)] + ["Other.gb", "Pokémon - Red.gb"]
+    menu, leave = PARENT + "press DOWN\n" * 6 + "press A\nwait 3\n", "\npress B\nwait 2\npress B\nwait 5"
+    def hidden(script, before=()):
+        ini.write_text("pin=5555\n" + "".join(f"hide={n}\n" for n in before))
+        c.run(menu + script + leave)
+        return sorted(l[5:] for l in ini.read_text().splitlines() if l.startswith("hide="))
+    assert hidden("press RIGHT\npress A") == [order[8]], "right is not a page down"
+    assert hidden("press RIGHT\npress RIGHT\npress LEFT\npress A") == [order[8]], "left is not a page up"
+    assert hidden("hold DOWN 400\npress A") == [order[-1]], "holding down does not go on to the end and stay there"
+    got = hidden("hold DOWN 60\npress A")
+    assert len(got) == 1 and order.index(got[0]) > 3, f"holding down does not scroll: {got}"
+    # typing: from Q, "POK" is 9 right, 1 left; 2 left and 1 down is K
+    pok = "press LEFT\npress A\npress LEFT\npress A\npress DOWN\npress LEFT\npress A\nwait 2\nshot type.ppm\npress START\n"
+    assert hidden("press Y\npress A\n" + pok + "wait 2\nshot find.ppm\npress B\nwait 2\nshot found.ppm\npress X") == ["Pokémon - Red.gb"]
+    game_boy = "press Y\npress DOWN\npress RIGHT\npress RIGHT\npress B\n"       # All, Built in, Game Boy
+    assert hidden(game_boy + "press X") == ["Other.gb", "Pokémon - Red.gb"]
+    assert hidden(game_boy + "press X\npress X") == []
+    on_shelf = "press Y\npress DOWN\npress DOWN\npress RIGHT\npress B\n"
+    assert hidden(on_shelf + "wait 2\nshot on.ppm\npress DOWN\npress A", order[:3]) == sorted(order[:3] + [order[4]])
+    assert hidden(on_shelf + "wait 2\nshot nothing.ppm\npress A\npress X\npress DOWN\npress RIGHT", order) == sorted(order)
+    assert hidden(on_shelf + "press Y\npress UP\npress A\npress B\npress UP\npress A", order[:1]) == [], "did not list all games again"
+    return c
+
 def png(path, color, w=40, h=30, top=None):
     c = lambda t, d: struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d))
     path.parent.mkdir(exist_ok=True)
@@ -421,7 +451,7 @@ def console_marks():
         return sum(sum(c.pixel("marks.ppm", 26 + i * 204 + x, 92 + 135 - 10)) < 300 for x in range(180))
     assert dark(0) == 0 and 15 < dark(1) < dark(2) < 80, [dark(i) for i in range(3)]
     def ink(i):                                                        # the console's name in the list
-        return sum(sum(c.pixel("list.ppm", x, y)) < 500 for y in range(70 + i * 45, 94 + i * 45) for x in range(308, 458))
+        return sum(sum(c.pixel("list.ppm", x, y)) < 500 for y in range(91 + i * 43, 115 + i * 43) for x in range(308, 458))
     assert 0 < ink(1) < ink(2), "no consoles in the grown-ups' list"
     return c
 
@@ -629,7 +659,7 @@ GAMES = {"Colour Hop.gbc": (0, 255, 0), "Forest Walk (Demo).gb": None, "Ice Slid
 CORE = {"gb": "gambatte", "gbc": "gambatte", "zip": "gambatte", "nes": "fceumm", "gba": "mgba", "sfc": "snes9x"}
 
 def main():
-    tests = [first_run, hello, kept_covers, saves_and_resume, start_over, pulled_battery, daily_limit, bedtime, wrong_pin, parent_settings, all_games, pictures, console_marks, photos, photo_of_title, any_folder, second_card, long_names, broken_games, which_console, missing_bios, own_saves,
+    tests = [first_run, hello, kept_covers, saves_and_resume, start_over, pulled_battery, daily_limit, bedtime, wrong_pin, parent_settings, all_games, find_games, pictures, console_marks, photos, photo_of_title, any_folder, second_card, long_names, broken_games, which_console, missing_bios, own_saves,
              crash_on_resume, interrupted_save, nap_and_power, battery_on_shelf, empty_battery]
     skipped = []
     for n, col in GAMES.items():

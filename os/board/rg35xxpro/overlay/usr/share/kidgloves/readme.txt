@@ -63,7 +63,8 @@ N64      The left stick is the control stick, the right stick the yellow
 SETTINGS With the games on screen, hold START + SELECT for one second.
          The first time, you make a PIN. Do it before a child does.
          "Choose games" says which are on the shelf: A shows or hides
-         one, X hides them all or puts them all back.
+         one, X hides all in the list or puts them all back. Y finds
+         games by name or console, or lists only those on the shelf.
          Forgot the PIN? It is in settings.ini on this card:
          right-click it, Open With, TextEdit.
 

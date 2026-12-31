@@ -14,6 +14,14 @@
 
 &joypad {
 	amux-count = <4>;
+
+	/* On the Pro, X and Y are wired the other way round than on the Plus. */
+	sw7 {
+		gpios = <&pio 0 2 GPIO_ACTIVE_LOW>; /* PA2: X */
+	};
+	sw8 {
+		gpios = <&pio 0 3 GPIO_ACTIVE_LOW>; /* PA3: Y */
+	};
 };
 
 /* The bootloader picks 1.1 V for LPDDR4 or 1.2 V for LPDDR3. Leave it as it is. */
