@@ -49,9 +49,6 @@ Tick these off:
 - [ ] A Game Boy and a Super Nintendo game run smoothly, with clean sound
 - [ ] So do the ones that ask the most of the processor: PlayStation, 32X, Mega CD, Neo Geo and Virtual Boy
 - [ ] A PlayStation game saves, goes on after MENU, and changes discs with SELECT + L2 + R2
-- [ ] A Nintendo 64 game starts, with clean picture and sound at full speed. `Logs/launcher.txt` has a line starting with `graphics:` that names the chip (Mali-G31)
-- [ ] In it, the left stick walks slowly and runs, and the right stick works as the C buttons
-- [ ] It goes on after MENU, and after the power button turned the screen off and on. The handheld doesn't get too hot to hold
 - [ ] With a second card in TF2 that has games in some folder (try exFAT and FAT32), they are on the shelf and play. `Logs/boot.txt` has a line starting with `second card:`
 - [ ] Without it, they are gone from the shelf, and back with their saves when it is back
 - [ ] Volume buttons; loudest volume in the grown-ups' menu

@@ -211,10 +211,9 @@ static bool first_in(const char *dir, char *out, size_t n)
 
 /* ---- buttons ---- */
 #define MAX_DEV 16
-static struct { int fd, num; unsigned held; int mid[4], reach[4], at[4]; } dev[MAX_DEV];     /* left x, y, right x, y */
+static struct { int fd, num; unsigned held; int lo[2], hi[2]; } dev[MAX_DEV];
 static int ndev;
-unsigned keys_held, keys_stick;
-Stick sticks[2];
+unsigned keys_held;
 
 static const struct { int code; unsigned key; } keymap[] = {
     { BTN_DPAD_UP, K_UP }, { BTN_DPAD_DOWN, K_DOWN }, { BTN_DPAD_LEFT, K_LEFT }, { BTN_DPAD_RIGHT, K_RIGHT },
@@ -227,8 +226,6 @@ static const struct { int code; unsigned key; } keymap[] = {
     { KEY_X, K_A }, { KEY_Z, K_B }, { KEY_S, K_X }, { KEY_A, K_Y }, { KEY_Q, K_L1 }, { KEY_W, K_R1 },
     { KEY_ENTER, K_START }, { KEY_RIGHTSHIFT, K_SELECT }, { KEY_ESC, K_MENU },
 };
-
-static const int axis[4] = { ABS_X, ABS_Y, ABS_RX, ABS_RY };
 
 static void scan_devices(void)
 {
@@ -245,40 +242,26 @@ static void scan_devices(void)
         dev[ndev].fd = fd;
         dev[ndev].num = n;
         dev[ndev].held = 0;
-        for (int a = 0; a < 4; a++) {
+        for (int a = 0; a < 2; a++) {
             struct input_absinfo ai;
-            bool ok = ioctl(fd, EVIOCGABS(axis[a]), &ai) == 0 && ai.maximum > ai.minimum;
-            dev[ndev].mid[a] = ok ? (ai.maximum + ai.minimum) / 2 : 0;
-            dev[ndev].reach[a] = ok ? (ai.maximum - ai.minimum) / 2 : 0;       /* 0: no such stick */
-            dev[ndev].at[a] = 0;
+            bool ok = ioctl(fd, EVIOCGABS(ABS_X + a), &ai) == 0 && ai.maximum > ai.minimum;
+            int mid = ok ? (ai.maximum + ai.minimum) / 2 : 0, reach = ok ? (ai.maximum - ai.minimum) / 4 : 0;
+            dev[ndev].lo[a] = mid - reach;
+            dev[ndev].hi[a] = mid + reach;
         }
         ndev++;
     }
 }
 
+static unsigned stick[MAX_DEV];
+
 static void stick_moved(int i, int a, int value)
 {
-    if (!dev[i].reach[a]) return;
-    long long v = (value - dev[i].mid[a]) * 32767LL / dev[i].reach[a];
-    dev[i].at[a] = v < -32767 ? -32767 : v > 32767 ? 32767 : v;
-}
-
-/* What all devices together are holding */
-static void add_up(void)
-{
-    static const unsigned way[2][2] = { { K_LEFT, K_RIGHT }, { K_UP, K_DOWN } };
-    unsigned stick = 0;
-    int at[4] = {0};
-    keys_held = 0;
-    for (int i = 0; i < ndev; i++) {
-        keys_held |= dev[i].held;
-        for (int a = 0; a < 4; a++) if (abs(dev[i].at[a]) > abs(at[a])) at[a] = dev[i].at[a];
-    }
-    for (int a = 0; a < 2; a++) if (abs(at[a]) > 32767 / 2) stick |= way[a][at[a] > 0];
-    sticks[0] = (Stick){ at[0], at[1] };
-    sticks[1] = (Stick){ at[2], at[3] };
-    keys_stick = stick & ~keys_held;
-    keys_held |= stick;
+    unsigned neg = a ? K_UP : K_LEFT, pos = a ? K_DOWN : K_RIGHT;
+    if (dev[i].hi[a] == dev[i].lo[a]) return;
+    stick[i] &= ~(neg | pos);
+    if (value < dev[i].lo[a]) stick[i] |= neg;
+    if (value > dev[i].hi[a]) stick[i] |= pos;
 }
 
 static void resync(int i)
@@ -289,14 +272,14 @@ static void resync(int i)
     dev[i].held = 0;
     for (size_t k = 0; k < sizeof keymap / sizeof *keymap; k++)
         if (down[keymap[k].code / 8] >> keymap[k].code % 8 & 1) dev[i].held |= keymap[k].key;
-    for (int a = 0; a < 4; a++)
-        if (ioctl(dev[i].fd, EVIOCGABS(axis[a]), &ai) == 0) stick_moved(i, a, ai.value);
+    for (int a = 0; a < 2; a++)
+        if (ioctl(dev[i].fd, EVIOCGABS(ABS_X + a), &ai) == 0) stick_moved(i, a, ai.value);
 }
 
 void plat_keys_resync(void)
 {
-    for (int i = 0; i < ndev; i++) resync(i);
-    add_up();
+    keys_held = 0;
+    for (int i = 0; i < ndev; i++) { resync(i); keys_held |= dev[i].held | stick[i]; }
 }
 
 unsigned plat_poll(void)
@@ -307,6 +290,7 @@ unsigned plat_poll(void)
         scan_devices();
         next_scan = plat_ms() + (plat_ms() < 20000 ? 150 : 2000);
     }
+    keys_held = 0;
     for (int i = 0; i < ndev; i++) {
         struct input_event e;
         ssize_t r;
@@ -317,18 +301,21 @@ unsigned plat_poll(void)
                     if (e.value) { dev[i].held |= keymap[k].key; tapped |= keymap[k].key; }
                     else dev[i].held &= ~keymap[k].key;
                 }
-            } else if (e.type == EV_ABS) {
-                for (int a = 0; a < 4; a++) if (axis[a] == e.code) stick_moved(i, a, e.value);
+            } else if (e.type == EV_ABS && (e.code == ABS_X || e.code == ABS_Y)) {
+                stick_moved(i, e.code - ABS_X, e.value);
             } else if (e.type == EV_SYN && e.code == SYN_DROPPED) resync(i);
         }
         if (r < 0 && errno == ENODEV) {
             close(dev[i].fd);
             ndev--;
             dev[i] = dev[ndev];
+            stick[i] = stick[ndev];
+            stick[ndev] = 0;
             i--;
+            continue;
         }
+        keys_held |= dev[i].held | stick[i];
     }
-    add_up();
     return (keys_held | tapped) & ~before;
 }
 

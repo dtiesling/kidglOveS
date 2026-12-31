@@ -24,10 +24,7 @@ void plat_present(bool wait);
 void plat_screen(bool on);
 void plat_brightness(int percent);
 
-extern unsigned keys_held;                 /* the left stick counts as the D-pad */
-extern unsigned keys_stick;                /* those of keys_held that only the stick is holding */
-typedef struct { int x, y; } Stick;        /* -32767..32767, right and down are positive */
-extern Stick sticks[2];                    /* left, right */
+extern unsigned keys_held;
 unsigned plat_poll(void);                  /* updates keys_held, returns new presses */
 
 /* Ask the buttons themselves what is down, after another process has read their events. */

@@ -18,7 +18,6 @@ typedef struct {
     Disc disc;               /* what its discs look like */
     bool loose;              /* its games are often just called .bin or .rom: then the folder has to say */
     bool own_saves;          /* the emulator writes saves itself, when the game is taken out */
-    bool n64;                /* played with both sticks, drawn by the graphics chip: see game.c */
 } System;
 
 typedef struct {
