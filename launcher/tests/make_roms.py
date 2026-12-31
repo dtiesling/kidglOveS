@@ -281,6 +281,50 @@ def mega_cd_bios(): return md()
 def pc_engine_cd(): return (bytes(2048 + 32) + b"PC Engine CD-ROM SYSTEM").ljust(400 * 2048, b"\0")
 def neo_geo_cd(): return iso(b"", {"IPL.TXT": b"\x1a"}).ljust(400 * 2048, b"\0")
 
+def nintendo64():
+    """Fills the screen: green. Red while the stick points right, white while it points up, blue with A, yellow with a C button,
+    magenta with the D-pad. After B it is cyan instead of green, for as long as the machine is on."""
+    code = []
+    R = dict(zero=0, t0=8, t1=9, t2=10, t3=11, t4=12, t5=13, s0=16, s1=17, s2=18, s3=19, s4=20)
+    i = lambda op, rs, rt, n: code.append(op << 26 | R[rs] << 21 | R[rt] << 16 | n & 0xFFFF)
+    def li(r, v): i(15, "zero", r, v >> 16); i(13, r, r, v)
+    def sw(r, base, off): i(43, base, r, off)
+    def branch(op, a, b, to): i(op, a, b, to - len(code) - 1); code.append(0)         # and nothing in the slot after it
+    li("s0", 0xA4400000)                                                             # the video chip: 320x240, 16 bits
+    for n, v in enumerate((0x320E, 0x100000, 320, 0x200, 0, 0x03E52239, 0x20D, 0xC15, 0x0C150C15, 0x006C02EC, 0x002501FF, 0x000E0204, 0x200, 0x400)):
+        li("t0", v); sw("t0", "s0", n * 4)
+    li("s1", 0xA0200000)                                                             # memory for the controller and the drawing list
+    li("s2", 0xA4800000); li("s3", 0xA4100000); li("s4", 0x07C107C1)
+    loop = len(code)
+    def busy():
+        at = len(code); i(35, "s2", "t0", 0x18); i(12, "t0", "t0", 3); branch(5, "t0", "zero", at)
+    ask = [0xFF010401, 0xFFFFFFFF, 0xFE000000] + [0] * 12 + [1]
+    for n, v in enumerate(ask): li("t0", v); sw("t0", "s1", n * 4)
+    li("t1", 0x200000); li("t2", 0x1FC007C0)
+    sw("t1", "s2", 0); sw("t2", "s2", 0x10); busy()
+    sw("t1", "s2", 0); sw("t2", "s2", 0x04); busy()
+    i(35, "s1", "t3", 4)                                                             # buttons, stick x, stick y
+    def when(mask, color, reg="t5"):
+        li("t0", mask); code.append(R["t3"] << 21 | R["t0"] << 16 | R["t0"] << 11 | 0x24)              # and
+        i(4, "t0", "zero", 3); code.append(0); li(reg, color)
+    when(0x40000000, 0x07FF07FF, "s4")
+    code.append(R["s4"] << 21 | R["t5"] << 11 | 0x25)                                # or: move
+    code.append(R["t3"] << 16 | R["t4"] << 11 | 16 << 6 | 0x00); code.append(R["t4"] << 16 | R["t4"] << 11 | 24 << 6 | 0x03)       # x
+    i(10, "t4", "t0", 40); i(5, "t0", "zero", 3); code.append(0); li("t5", 0xF801F801)
+    code.append(R["t3"] << 16 | R["t4"] << 11 | 24 << 6 | 0x00); code.append(R["t4"] << 16 | R["t4"] << 11 | 24 << 6 | 0x03)       # y
+    i(10, "t4", "t0", 40); i(5, "t0", "zero", 3); code.append(0); li("t5", 0xFFFFFFFF)
+    when(0x80000000, 0x003F003F); when(0x000F0000, 0xFFC1FFC1); when(0x0F000000, 0xF83FF83F)
+    draw = [0xED000000, 0x005003C0, 0xEF300000, 0, 0xFF10013F, 0x100000, 0xF7000000, None, 0xF64FC3BC, 0, 0xE9000000, 0]
+    for n, v in enumerate(draw):
+        if v is not None: li("t0", v)
+        sw("t0" if v is not None else "t5", "s1", 0x100 + n * 4)
+    li("t0", 0x200100); sw("t0", "s3", 0); li("t0", 0x200100 + len(draw) * 4); sw("t0", "s3", 4)
+    at = len(code); i(35, "s0", "t0", 0x10); i(10, "t0", "t0", 0x1F0); branch(5, "t0", "zero", at)     # once per picture
+    at = len(code); i(35, "s0", "t0", 0x10); i(10, "t0", "t0", 0x1F0); branch(4, "t0", "zero", at)
+    branch(4, "zero", "zero", loop)
+    head = struct.pack(">IIII", 0x80371240, 15, 0x80000400, 0x1444).ljust(0x20, b"\0") + b"KIDGLOVES".ljust(20) + bytes(7) + b"NKGE\0"
+    return (head + struct.pack(">%dI" % len(code), *code)).ljust(1 << 20, b"\0")
+
 def disc_into(folder, name, data, mode, before=0):
     os.makedirs(folder, exist_ok=True)
     with open(os.path.join(folder, name + ".bin"), "wb") as f: f.write(raw(data, mode, before))

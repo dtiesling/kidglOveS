@@ -7,6 +7,7 @@ GAMES    In Finder, drag games you own into the "Games" folder,
                     Virtual Boy (.vb)  NES (.nes)
                     Famicom Disk System (.fds)
                     Super Nintendo (.sfc .smc)
+                    Nintendo 64 (.n64 .z64 .v64)
          Sega       SG-1000 (.sg)  Master System (.sms)
                     Game Gear (.gg)  Mega Drive (.md .gen .smd)
                     32X (.32x)  Mega CD (disc)
@@ -55,6 +56,9 @@ PICTURES Put a .png or .jpg with the name of the game into any folder:
          Without one, a picture is taken from the first ten seconds of
          the game, while the shelf is on screen. Once played, the
          shelf shows where the game was left off.
+
+N64      The left stick is the control stick, the right stick the yellow
+         C buttons (X is also C up, Y is C left). Z is L2 or R2.
 
 SETTINGS With the games on screen, hold START + SELECT for one second.
          The first time, you make a PIN. Do it before a child does.

@@ -44,6 +44,7 @@ static const System systems[] = {
     { "NES", "NES", "fceumm", "nes unf unif", TV, "nintendo famicom fc" },
     { "Famicom Disk System", "FDS", "fceumm", "fds", TV, .needs = "disksys.rom" },
     { "Super Nintendo", "SNES", "snes9x", "sfc smc", TV, "supernes superfamicom sfc" },
+    { "Nintendo 64", "N64", "mupen64plus_next", "n64 z64 v64", TV, "ultra64", .n64 = true },
     /* Sega */
     { "SG-1000", "SG", "genesis_plus_gx", "sg", TV },
     { "Master System", "SMS", "genesis_plus_gx", "sms", TV, "segamastersystem" },

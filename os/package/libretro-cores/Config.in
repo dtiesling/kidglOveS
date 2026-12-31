@@ -38,6 +38,11 @@ config BR2_PACKAGE_LIBRETRO_MGBA
 	bool "libretro-mgba"
 	depends on BR2_INSTALL_LIBSTDCPP
 
+config BR2_PACKAGE_LIBRETRO_MUPEN64PLUS_NEXT
+	bool "libretro-mupen64plus-next"
+	depends on BR2_INSTALL_LIBSTDCPP
+	depends on BR2_PACKAGE_HAS_LIBEGL && BR2_PACKAGE_HAS_LIBGLES
+
 config BR2_PACKAGE_LIBRETRO_NGP
 	bool "libretro-ngp"
 	depends on BR2_INSTALL_LIBSTDCPP

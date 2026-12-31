@@ -1,6 +1,6 @@
 # Consoles, files and folders
 
-Every major console up to the first PlayStation, and the handhelds of that time and a little after:
+Every major console up to the first PlayStation and the Nintendo 64, and the handhelds of that time and a little after:
 
 | Console | Files | Emulator | Needs in `BIOS` |
 |---|---|---|---|
@@ -10,6 +10,7 @@ Every major console up to the first PlayStation, and the handhelds of that time 
 | NES | `.nes` `.unf` | FCEUmm | |
 | Famicom Disk System | `.fds` | FCEUmm | `disksys.rom` |
 | Super Nintendo | `.sfc` `.smc` | Snes9x | |
+| Nintendo 64 | `.n64` `.z64` `.v64` | Mupen64Plus-Next | |
 | SG-1000, Master System, Game Gear | `.sg` `.sms` `.gg` | Genesis Plus GX | |
 | Mega Drive (Genesis) | `.md` `.gen` `.smd` `.bin`\* | Genesis Plus GX | |
 | Mega CD (Sega CD) | disc | Genesis Plus GX | `bios_CD_U.bin`, `bios_CD_E.bin` or `bios_CD_J.bin`, for the game's region |
@@ -46,3 +47,20 @@ Every major console up to the first PlayStation, and the handhelds of that time 
 - **Not here:** Saturn, 3DO and Jaguar are from the same years, but too much for this handheld's processor.
 
 Games on cartridge can be zipped, discs can't. No games are included except 2048.
+
+## Nintendo 64
+
+The only console here that is drawn by the graphics chip. It has not been tried on the handheld yet: expect some games to
+be slow or to have faults in the picture.
+
+| Nintendo 64 | RG35XX Pro |
+|---|---|
+| Control stick | Left stick |
+| D-pad | D-pad |
+| A, B, START | A, B, START |
+| Z | L2 or R2 |
+| L, R | L1, R1 |
+| C buttons | Right stick; X is also C up and Y is C left |
+
+A memory pak is always plugged in, and there is no rumble. The place in a game takes about 17 MB on the card for each
+game, much more than on the other consoles.

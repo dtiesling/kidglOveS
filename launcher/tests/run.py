@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Play through the launcher on the pretend handheld and check what is on screen and on the card.
-Needs KG_CORES to point at libretro cores built for this computer. Every scenario has its own
+Needs KG_CORES to point at libretro cores built for this computer, and KG_EGL at a libEGL for the
+Nintendo 64, such as Mesa's libEGL.so.1. Every scenario has its own
 card, so they all run at once. Pictures are kept in KG_SHOTS if set."""
 import concurrent.futures as cf, os, shutil, struct, subprocess, sys, tempfile, zipfile, zlib
 from pathlib import Path
@@ -171,6 +172,29 @@ def second_disc():
     assert (c.dir / "Saves/Trip.m3u.disc").read_text() == "2\n"
     c.run("wait 5\npress A\nwait 100\nshot again.ppm\npress MENU\nwait 3")
     assert "Trip.m3u: disc 2" in c.log and "going on where it was left" in c.log, c.log
+    return c
+
+def nintendo64():
+    """Drawn by the graphics chip, played with the sticks. Needs an EGL library, KG_EGL, besides the emulator."""
+    c = Card("n64", roms=False)
+    (c.dir / "Games").mkdir()
+    rom = make_roms.nintendo64()
+    (c.dir / "Games/Big World.z64").write_bytes(rom)
+    c.run("wait 5\nshot shelf.ppm\npress RIGHT\npress A\nwait 100\nshot green.ppm\nstick 100 0 20\nshot right.ppm\nstick 0 -100 20\nshot up.ppm\n"
+          "wait 20\ncstick 100 0 20\nshot c.ppm\nwait 20\nkeep X 20\nshot x.ppm\nwait 20\nkeep LEFT 20\nshot dpad.ppm\nwait 20\nkeep A 20\nshot a.ppm\n"
+          "hold B 20\nwait 20\nshot b.ppm\npress MENU\nwait 3\nshot after.ppm")
+    want = {"green": (0, 255, 0), "right": (255, 0, 0), "up": (255, 255, 255), "c": (255, 255, 0), "x": (255, 255, 0), "dpad": (255, 0, 255), "a": (0, 0, 255),
+            "b": (0, 255, 255)}
+    got = {n: c.pixel(f"{n}.ppm") for n in want}
+    assert all(near(got[n], want[n]) for n in want), f"{got}\n{c.log}"
+    s = c.saves()
+    assert "Big World.z64.state" in s and "Big World.z64.pic" in s and "Big World.z64.loading" not in s, s
+    assert not list((c.dir / "BIOS").iterdir()), "the emulator left things in BIOS"
+    c.run("wait 5\npress A\nwait 60\nshot again.ppm\npress MENU\nwait 3")
+    assert "going on where it was left" in c.log and near(c.pixel("again.ppm"), want["b"]), f"{c.pixel('again.ppm')}\n{c.log}"
+    # and without a graphics chip it is a broken game, not a broken handheld
+    c.run("wait 5\npress A\nwait 5\nshot sorry.ppm\nwait 400\nshot shelf2.ppm", KG_EGL="/nowhere/libEGL.so")
+    assert "graphics:" in c.log and near(c.pixel("shelf2.ppm", 10, 470), c.pixel("after.ppm", 10, 470), 3), c.log
     return c
 
 def missing_bios():
@@ -617,6 +641,7 @@ def main():
     for n, (_, _, _, core, _) in DISCS.items():
         (tests.append(disc_game(n)) if os.path.exists(f"{CORES}/{core}_libretro.so") else skipped.append(f"{n} (no {core})"))
     if os.path.exists(f"{CORES}/pcsx_rearmed_libretro.so"): tests.append(second_disc)
+    (tests if os.path.exists(f"{CORES}/mupen64plus_next_libretro.so") and os.environ.get("KG_EGL") else skipped).append(nintendo64)
     only = sys.argv[1:]                                 # names of tests, to run just those
     tests = [t for t in tests if not only or any(o in t.__name__ for o in only)]
     failed = 0
@@ -631,6 +656,6 @@ def main():
                 shutil.rmtree(c.dir)
             except Exception as e:
                 failed += 1; print("FAIL ", jobs[j], "\n     ", type(e).__name__, str(e)[:2500])
-    for s in skipped: print("SKIP ", s)
+    for s in skipped: print("SKIP ", s if isinstance(s, str) else s.__name__ + " (no emulator or no KG_EGL)")
     sys.exit(bool(failed))
 if __name__ == "__main__": main()
