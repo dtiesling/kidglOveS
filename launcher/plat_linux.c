@@ -249,6 +249,9 @@ static void scan_devices(void)
             dev[ndev].lo[a] = mid - reach;
             dev[ndev].hi[a] = mid + reach;
         }
+        unsigned char sw[SW_MAX / 8 + 1] = {0};
+        if (ioctl(fd, EVIOCGSW(sizeof sw), sw) >= 0 && sw[SW_HEADPHONE_INSERT / 8] >> SW_HEADPHONE_INSERT % 8 & 1)
+            printf("headphones: in\n");
         ndev++;
     }
 }
@@ -303,6 +306,8 @@ unsigned plat_poll(void)
                 }
             } else if (e.type == EV_ABS && (e.code == ABS_X || e.code == ABS_Y)) {
                 stick_moved(i, e.code - ABS_X, e.value);
+            } else if (e.type == EV_SW && e.code == SW_HEADPHONE_INSERT) {
+                printf("headphones: %s\n", e.value ? "in" : "out");      /* for the log only */
             } else if (e.type == EV_SYN && e.code == SYN_DROPPED) resync(i);
         }
         if (r < 0 && errno == ENODEV) {
@@ -329,7 +334,7 @@ static void mixer_setup(void)
     if (snd_mixer_attach(m, "hw:0") == 0 && snd_mixer_selem_register(m, NULL, NULL) == 0 && snd_mixer_load(m) == 0)
         for (snd_mixer_elem_t *e = snd_mixer_first_elem(m); e; e = snd_mixer_elem_next(e)) {
             const char *n = snd_mixer_selem_get_name(e);
-            int pct = !strcmp(n, "DAC") ? 100 : !strcmp(n, "Line Out") ? 85 : !strcmp(n, "Speaker") ? 100 : -1;
+            int pct = !strcmp(n, "DAC") ? 100 : !strcmp(n, "Line Out") ? 85 : -1;   /* the kernel switches "Speaker" with the headphone jack */
             if (pct < 0) continue;
             long lo, hi;
             if (snd_mixer_selem_has_playback_volume(e) && !snd_mixer_selem_get_playback_volume_range(e, &lo, &hi))
