@@ -55,7 +55,7 @@ device? [Open an issue](../../issues) and tell us which one.
 You need an RG35XX Pro, a spare microSD card (4 GB or more) and a computer with a card reader.
 **The spare card will be erased.**
 
-1. **Download** `kidgloves-rg35xxpro.img.gz` from [Releases](../../releases). If nothing is listed
+1. **Download** `kidgloves-rg35xxpro-vX.Y.Z.img.gz` from [Releases](../../releases). If nothing is listed
    there yet, you can [build it yourself](docs/building.md).
 2. **Write it to the spare card** with [balenaEtcher](https://etcher.balena.io). There is no need to
    unpack it. Check that you picked the right card. If your computer then offers to format or
