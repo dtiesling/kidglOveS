@@ -103,7 +103,7 @@ def r36s_card():
     assert boot_partition("mtype", "::screen.txt") == "screen=1\n"
 
 def update_card():
-    """tools/update-card.py, with a folder that looks like the KGBOOT drive of a card with an older version"""
+    """tools/updater/update_card.py, with a folder that looks like the KGBOOT drive of a card with an older version"""
     with open(IMAGE, "rb") as f: start = int.from_bytes(f.read(512)[454:458], "little") * 512
     new, card = WORK / "new", WORK / "KGBOOT"
     for d in new, card:
@@ -111,7 +111,7 @@ def update_card():
     for f in card.rglob("*"):
         if f.is_file(): f.write_bytes(b"old")
     (card / "my notes.txt").write_text("mine")
-    subprocess.check_call([sys.executable, str(HERE.parent / "tools/update-card.py"), str(IMAGE), str(card)], stdout=subprocess.DEVNULL)
+    subprocess.check_call([sys.executable, str(HERE.parent / "tools/updater/update_card.py"), str(IMAGE), str(card)], stdout=subprocess.DEVNULL)
     want = {f.relative_to(new): f.read_bytes() for f in new.rglob("*") if f.is_file()} | {Path("my notes.txt"): b"mine"}
     if R36S: want[Path("screen.txt")] = b"old"              # the screen that was picked stays
     assert {f.relative_to(card): f.read_bytes() for f in card.rglob("*") if f.is_file()} == want
@@ -130,7 +130,7 @@ try:
         r36s_card()
         print("ok    bootloader, boot script and all screens are on the card")
     update_card()
-    print("ok    update-card.py replaces an older system")
+    print("ok    update_card.py replaces an older system")
     vm = VM("first")
     vm.until("the games", 40, 150, TILE_2048, 90, "shelf")
     print(f"ok    first start: straight to the games after {time.time() - t0:.0f} s")

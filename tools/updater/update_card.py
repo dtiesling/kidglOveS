@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Put a new version of kidglOveS on a card that already has one. Games, saves and settings stay.
 
-    python3 update-card.py kidgloves-rg35xxpro-vX.Y.Z.img.gz
-    python3 update-card.py kidgloves-rg35xxpro-vX.Y.Z.img.gz /Volumes/KGBOOT    # if it can't find the card
+    python3 update_card.py kidgloves-rg35xxpro-vX.Y.Z.img.gz
+    python3 update_card.py kidgloves-rg35xxpro-vX.Y.Z.img.gz /Volumes/KGBOOT    # if it can't find the card
 
 Only replaces the files of the system, on the drive called KGBOOT, so it needs no special rights. The drive
 with the games is not touched, and neither is the bootloader, which is in front of both. Needs Python 3.8
 and nothing else, on a Mac, Linux or Windows. The card can be in a card reader, or in the handheld: connect
-that with a USB cable and choose "Update by USB" in the grown-ups' menu.
+that with a USB cable and choose "Update by USB" in the grown-ups' menu. app.py is the same with a window.
 """
 import argparse, glob, gzip, os, shutil, string, struct, sys, zlib
 from pathlib import Path
@@ -17,8 +17,8 @@ HANDHELDS = {"rg35xxpro.dtb": "RG35XX Pro", "screens/screen1.dtb": "R36S"}
 KEEP = {"screen.txt"}                       # which screen this R36S has
 
 
-def die(why):
-    sys.exit(f"{why}\nNothing was changed.")
+class Problem(Exception):
+    """Why there is no update, for the person in front of the computer"""
 
 
 def read_image(path):
@@ -132,18 +132,18 @@ def same(path, contents):
                 at += len(piece)
 
 
-def update(card, files):
+def write(card, files, say):
     """Writes everything next to the old files first. Until all of it is there and right, the card starts
     the old version. Only then the names change, which takes no time."""
     new = {card / f"{name}.new": card / name for name in files}
     try:
         for (path, _), (name, contents) in zip(new.items(), files.items()):
-            print(f"  {name}")
+            say(f"Writing {name}")
             path.parent.mkdir(exist_ok=True)
             with open(path, "wb") as f:
                 f.write(contents)
                 to_card(f)
-        print("Checking...")
+        say("Checking what was written")
         for path, contents in zip(new, files.values()):
             if not same(path, contents):
                 raise OSError(f"{path.name} is not on the card as it was written. The card may be worn out")
@@ -158,43 +158,46 @@ def update(card, files):
         os.sync()
 
 
+def update(image, card, say=print):
+    """Puts the system of an image on a card."""
+    try:
+        files = read_image(image)
+    except (OSError, EOFError, ValueError, IndexError, struct.error, zlib.error) as e:
+        raise Problem(f"Can't read {image}: {e}\nIs it a kidglOveS image, and did the download finish?\nNothing was changed.")
+    ours = handheld(files.__contains__)
+    theirs = handheld(lambda file: (card / file).is_file())
+    if not ours:
+        raise Problem(f"{image} is not a kidglOveS image.\nNothing was changed.")
+    if not theirs:
+        raise Problem(f"{card} is not the KGBOOT drive of a kidglOveS card. A new card has to be written as a whole first.\nNothing was changed.")
+    if theirs != ours:
+        raise Problem(f"The card is for the {theirs}, but this image is for the {ours}.\nNothing was changed.")
+    try:
+        files = {name: contents for name, contents in files.items() if not (name in KEEP and (card / name).exists())}
+        if shutil.disk_usage(card).free < sum(map(len, files.values())) + (1 << 20):
+            raise Problem(f"Not enough room on {card}. Remove what you put there yourself; games belong on the KIDGLOVES drive.\nNothing was changed.")
+        say(f"Updating {card} ({ours}). Leave it connected.")
+        write(card, files, say)
+    except (OSError, KeyboardInterrupt) as e:
+        raise Problem(f"That didn't work: {e or 'stopped'}\nUpdate again before you use the card.")
+
+
 def main():
     p = argparse.ArgumentParser(description="Put a new version of kidglOveS on a card that already has one. Games, saves and settings stay.")
     p.add_argument("image", help="the new version, such as kidgloves-rg35xxpro-vX.Y.Z.img.gz")
     p.add_argument("card", nargs="?", type=Path, help="the drive called KGBOOT, if it isn't found by itself")
     a = p.parse_args()
-
-    try:
-        files = read_image(a.image)
-    except (OSError, EOFError, ValueError, IndexError, struct.error, zlib.error) as e:
-        die(f"Can't read {a.image}: {e}\nIs it a kidglOveS image, and did the download finish?")
-    ours = handheld(files.__contains__)
-    if not ours:
-        die(f"{a.image} is not a kidglOveS image.")
-
     cards = [a.card] if a.card else find_cards()
     if not cards:
-        die("No kidglOveS card found. Put it in this computer, or connect the handheld and choose\n"
-            "'Update by USB' in the grown-ups' menu. Then wait for the drive called KGBOOT.\n"
-            "If it is there, write where it is after the name of the image.")
+        sys.exit("No kidglOveS card found. Put it in this computer, or connect the handheld and choose\n"
+                 "'Update by USB' in the grown-ups' menu. Then wait for the drive called KGBOOT.\n"
+                 "If it is there, write where it is after the name of the image.")
     if len(cards) > 1:
-        die("There is more than one kidglOveS card. Write which one after the name of the image:\n  " + "\n  ".join(map(str, cards)))
-    card = cards[0]
-    theirs = handheld(lambda file: (card / file).is_file())
-    if not theirs:
-        die(f"{card} is not the KGBOOT drive of a kidglOveS card. A new card has to be written as a whole first.")
-    if theirs != ours:
-        die(f"The card is for the {theirs}, but this image is for the {ours}.")
-
-    files = {name: contents for name, contents in files.items() if not (name in KEEP and (card / name).exists())}
-    if shutil.disk_usage(card).free < sum(map(len, files.values())) + (1 << 20):
-        die(f"Not enough room on {card}. Remove what you put there yourself; games belong on the KIDGLOVES drive.")
-
-    print(f"Updating {card} ({ours}). Leave it connected.")
+        sys.exit("There is more than one kidglOveS card. Write which one after the name of the image:\n  " + "\n  ".join(map(str, cards)))
     try:
-        update(card, files)
-    except (OSError, KeyboardInterrupt) as e:
-        sys.exit(f"That didn't work: {e or 'stopped'}\nRun this again before you use the card.")
+        update(a.image, cards[0])
+    except Problem as e:
+        sys.exit(str(e))
     print("Done. Now eject KGBOOT, and KIDGLOVES too if it is there.")
 
 

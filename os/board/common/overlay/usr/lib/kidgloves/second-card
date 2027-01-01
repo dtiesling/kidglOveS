@@ -2,7 +2,7 @@
 # The card in the second slot, with more games.
 #   mount     for the handheld to read, on /games2
 #   share     take it away from the handheld and offer it as a USB drive. Exit status: 1 = there is no card, 2 = it won't work
-#   share-system    offer the partition with the system instead, for tools/update-card.py. We run from memory and don't
+#   share-system    offer the partition with the system instead, for tools/updater. We run from memory and don't
 #             need it, and the one with games and saves stays ours. Exit status: 2 = it won't work
 #   unshare   and back. Exit status: 1 = there is nothing we can read on the second card
 # The launcher looks in the gadget's folder for what the computer is doing; see plat_linux.c.

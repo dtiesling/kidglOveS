@@ -3,7 +3,7 @@
 #   release.sh tag     vX.Y.Z notes.md      commit the notes to main, if they aren't there, and tag main on GitHub
 # .github/workflows/tag.yml runs it. The tag gets .github/workflows/release.yml going, which runs the other two:
 #   release.sh build   vX.Y.Z BOARD         build the image for rg35xxpro or r36s from the tag and test it in QEMU
-#   release.sh publish vX.Y.Z               create the GitHub release with the images and the updater
+#   release.sh publish vX.Y.Z               create the GitHub release with the images and the updaters
 # The workflow also asks for
 #   release.sh key     vX.Y.Z BOARD         print a name for all the tag's image is made of, except the launcher
 set -euo pipefail
@@ -128,7 +128,11 @@ publish() {
 		(cd "$dist" && sha256sum -c "$asset.sha256") || die "no intact image for $b in $dist; run 'build' first"
 		files+=("$dist/$asset" "$dist/$asset.sha256")
 	done
-	files+=(tools/update-card.py)
+	for b in "kidgloves-updater-mac-$tag.zip" "kidgloves-updater-windows-$tag.exe"; do
+		[ -s "$dist/$b" ] || die "no $b in $dist"
+		files+=("$dist/$b")
+	done
+	files+=(tools/updater/update_card.py)
 	case $tag in *-*) flags+=(--prerelease) ;; esac
 	gh release create "$tag" --verify-tag --title "kidglOveS $tag" --notes-file "$notes" \
 		${flags[@]+"${flags[@]}"} "${files[@]}"

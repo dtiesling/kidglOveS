@@ -83,10 +83,10 @@ R36S     MENU is the button marked FN. If the screen stays dark, turn it
          turning it on, until one of them shows a picture. It remembers
          the last one.
 
-UPDATE   Games, saves and settings stay. Download the new version and
-         update-card.py to a computer, choose "Update by USB" in the
-         grown-ups' menu and connect a USB data cable, or put this card
-         in the computer. The steps are on
+UPDATE   Games, saves and settings stay. Open the updater on a Mac
+         or Windows computer, choose "Update by USB" in the grown-ups'
+         menu and connect a USB data cable, or put this card in the
+         computer. The updater and the steps are on
              github.com/dtiesling/kidglOveS
 
 EJECT    Always eject KIDGLOVES and KGBOOT in Finder before taking the

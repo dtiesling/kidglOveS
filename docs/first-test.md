@@ -56,7 +56,7 @@ Tick these off:
 - [ ] Without it, they are gone from the shelf, and back with their saves when it is back
 - [ ] With a second card in TF2 and a USB data cable to a computer, **Copy games by USB** in the grown-ups' menu: a drive shows up, and the handheld says "Connected". A copied game is on the shelf after ejecting the drive, and plays. Note how long a big file takes. `Logs/launcher.txt` has lines starting with `USB:`
 - [ ] The same once more, but pull the cable without ejecting: the handheld asks for the cable again, and B goes back
-- [ ] With a USB data cable to a computer, **Update by USB** in the grown-ups' menu: a drive called KGBOOT shows up, and no other. `update-card.py` [finds it](../README.md#update). After ejecting it and turning the handheld off and on, the first line of `Logs/boot.txt` has the new version, and games, saves and settings are still there
+- [ ] With a USB data cable to a computer, **Update by USB** in the grown-ups' menu: a drive called KGBOOT shows up, and no other. The [updater](../README.md#update) finds it. After ejecting it and turning the handheld off and on, the first line of `Logs/boot.txt` has the new version, and games, saves and settings are still there
 - [ ] The handheld still charges, switched on and off
 - [ ] Volume buttons; loudest volume in the grown-ups' menu
 - [ ] Headphones play and silence the speaker, also when plugged in before a game starts; the speaker is back when they come out. `Logs/launcher.txt` has a line `headphones: in` or `headphones: out` each time
