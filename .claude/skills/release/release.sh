@@ -4,6 +4,8 @@
 # .github/workflows/tag.yml runs it. The tag gets .github/workflows/release.yml going, which runs the other two:
 #   release.sh build   vX.Y.Z               build the image from the tag and test it in QEMU
 #   release.sh publish vX.Y.Z               create the GitHub release with the image
+# The workflow also asks for
+#   release.sh key     vX.Y.Z               print a name for all the tag's image is made of, except the launcher
 set -euo pipefail
 
 die() { echo "release: $*" >&2; exit 1; }
@@ -55,16 +57,45 @@ tag() {
 	echo "release: $tag is on GitHub, which now builds, tests and publishes it"
 }
 
+# Everything that goes into the image, except the launcher and the version
+key() { git -C "$root" ls-tree "$tag" -- os Makefile .claude/skills/release/release.sh | sha256sum | cut -d' ' -f1; }
+
+# Leaves what the next build needs to put only a new launcher in: the installed packages, the marks that say
+# they are done, and the part of the kernel source that tells its version.
+slim() {
+	local dir
+	rm -rf "${out:?}/host" "${out:?}/target" "${out:?}/images/kidgloves-rg35xxpro.img"
+	for dir in "$out"/build/*/; do
+		case $dir in
+			*/build/linux-[0-9]*)
+				find "$dir" -mindepth 1 -maxdepth 1 -type d ! -name arch ! -name include ! -name scripts -exec rm -rf {} +
+				find "$dir" -type f \( -name '*.[oa]' -o -name '*vmlinux*' \) -delete ;;
+			*) find "$dir" -mindepth 1 -maxdepth 1 ! -name '.*' -exec rm -rf {} + ;;
+		esac
+	done
+}
+
 build() {
+	local key
 	cd "$root"
 	has_tag || die "no tag $tag here"
 	[ "$(git cat-file -t "refs/tags/$tag")" = tag ] || die "$tag is not an annotated tag"
 	command -v qemu-system-aarch64 >/dev/null || die "qemu-system-aarch64 is not installed, so the image can't be tested"
 
 	# A clean checkout and an empty output folder: Buildroot does not notice changed patches or
-	# configuration in an old one. The downloads and the Buildroot source are shared with 'make'.
-	rm -rf "$out" "$dist"
+	# configuration in an old one. The downloads, the Buildroot source and ccache are shared with 'make'.
+	# Only if nothing but the launcher can differ from the last build that passed, the rest of that is kept.
+	rm -rf "$dist"
 	checkout "$tag"
+	key=$(key)
+	if [ "$(cat "$out/made-from" 2>/dev/null)" = "$key" ]; then
+		echo "release: only the launcher has to be built"
+		rm -rf "$out/made-from" "$out/target" "$out/per-package/kidgloves" "$out"/build/kidgloves-*
+		# These are the same as last time, but newer files would have the kernel and U-Boot built again.
+		find "$src/os" -name '*.config' -exec touch -d 2000-01-01 {} +
+	else
+		rm -rf "$out"
+	fi
 
 	make -C "$src" WORK="$work" OUT="$out" image
 	version=$(cat "$out/target/etc/kidgloves-version")
@@ -76,6 +107,8 @@ build() {
 	cp "$out/images/$image" "$dist/$asset"
 	(cd "$dist" && sha256sum "$asset" > "$asset.sha256")
 	git worktree remove --force "$src"
+	slim
+	echo "$key" > "$out/made-from"
 	echo "release: $tag is built and tested, not published yet:"
 	ls -lh "$dist"
 }
@@ -93,6 +126,7 @@ publish() {
 case $cmd in
 	tag) tag "${3:-}" ;;
 	build) build ;;
+	key) has_tag || die "no tag $tag here"; key ;;
 	publish) publish ;;
 	*) die "use 'tag', 'build' or 'publish'" ;;
 esac

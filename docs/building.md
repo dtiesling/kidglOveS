@@ -7,6 +7,9 @@ On Linux, with the [usual Buildroot tools](https://buildroot.org/downloads/manua
     make check      # plays through the launcher on this computer (set KG_CORES)
     make qemu       # boots the finished image in QEMU and uses it
 
+What was compiled once is kept in `build/ccache` (2 GB at most), so building again in a new output folder is
+much faster than the first time.
+
 `KG_CORES` is a folder of libretro cores built for your own computer.
 
 To publish a version, use `/release` in Claude Code, also in a cloud session. It opens a pull request with the

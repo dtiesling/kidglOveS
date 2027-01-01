@@ -24,6 +24,9 @@ A tag can't be taken back, so a version whose build fails is used up. Look for a
 If `os/`, `launcher/`, `tests/` or the `Makefile` changed since its commit, or there is none, ask the user to do a
 trial first: Actions > Release > Run workflow, on `main`. It builds and tests, and publishes nothing.
 
+A change to `os/` or the `Makefile` starts that trial by itself when it reaches `main`. It also keeps the finished
+system in GitHub's cache, so that a release only has to build the launcher. If that trial is still running, wait for it.
+
 ## 2. Choose the version
 
     git fetch origin main --tags
@@ -64,7 +67,7 @@ What gets released is `main` right after the merge. If something else is merged 
 
 ## 5. Check that it was published
 
-After the merge the build can take an hour. Check back then rather than waiting:
+After the merge the build takes a few minutes, or about a quarter of an hour if the system has to be built too. Check back then rather than waiting:
 
     gh api 'repos/{owner}/{repo}/actions/runs?per_page=5' --jq '.workflow_runs[] | {id, name, head_branch, status, conclusion, html_url}'
     gh api repos/{owner}/{repo}/releases/tags/vX.Y.Z --jq '{html_url, prerelease, assets: [.assets[].name]}'
