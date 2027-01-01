@@ -19,6 +19,7 @@ in [.claude/skills/release](../.claude/skills/release/SKILL.md).
 | `os/board/rg35xxpro/` | Kernel and bootloader configuration, patches, start-up scripts, image layout |
 | `os/package/` | Buildroot packages for the emulators, button driver and launcher |
 | `tests/qemu.py` | End-to-end test of the image |
+| `site/` | The website, plain HTML. Changes on `main` are published by themselves. To see it here: `python3 -m http.server -d site` |
 
 The finished image is `build/output/images/kidgloves-rg35xxpro.img.gz`. To install it, follow the
 [README](../README.md#install).
