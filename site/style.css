@@ -59,7 +59,7 @@ nav a:hover { text-decoration: underline; text-decoration-color: var(--mitten); 
 .night { color: #fff; --knit: none; background: linear-gradient(#22304a, #141d42); --soft: #b9c6ee; padding-block: 3rem; }
 .night .screen { background: #0b1024; }
 
-.consoles, .install, .know { padding-block: 6rem 0; scroll-margin-top: 0; }
+.consoles, .devices, .install, .know { padding-block: 6rem 0; scroll-margin-top: 0; }
 dl { margin: 2rem 0; }
 dl div { display: grid; grid-template-columns: 9rem 1fr; gap: .25rem 2rem; padding-block: .85rem; border-top: 2px solid var(--line); }
 dt { font-size: 1.35rem; line-height: 1.35; }
@@ -73,13 +73,13 @@ footer { margin-top: 6rem; padding-block: 3rem; background: var(--knit), var(--s
 footer p:last-child { margin: 0; }
 
 @media (max-width: 50rem) {
-  nav { gap: .25rem 1.1rem; font-size: 1.05rem; }
+  nav { gap: .25rem 1rem; font-size: 1rem; }
   .hero { grid-template-columns: 1fr; gap: 1.5rem; padding-block: 1rem 3rem; }
   .mitten { max-width: 11rem; order: -1; justify-self: start; }
   .feature { grid-template-columns: 1fr; gap: 1.5rem; padding-block: 2.25rem; }
   .install ol { grid-template-columns: 1fr; gap: 2rem; }
   dl div { grid-template-columns: 1fr; }
   .film video { border-radius: .9rem; }
-  .consoles, .install, .know { padding-top: 4rem; }
+  .consoles, .devices, .install, .know { padding-top: 4rem; }
 }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .wave { animation: none; } }
