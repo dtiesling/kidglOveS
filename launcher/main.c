@@ -226,10 +226,10 @@ int main(int argc, char **argv)
 
         combo = (keys_held & (K_START | K_SELECT)) == (K_START | K_SELECT) ? combo + 1 : 0;
         if (combo == 60) {
+            photos_pause();                    /* it may be using the second card, and games can change places */
             ParentEnd e = parent_menu();
             if (e == PARENT_POWER_OFF) return goodbye(NULL);
             if (e == PARENT_GLOVES_OFF) {
-                photos_pause();                    /* the games change places */
                 gloves_take(true);
                 if (off_run()) return 0;
                 gloves_take(false);

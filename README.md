@@ -82,8 +82,14 @@ You need an RG35XX Pro, a spare microSD card (4 GB or more) and a computer with 
 4. Eject both drives before taking the card out.
 
 **More room:** a second microSD card in the **TF2** slot can hold more games. Format it as exFAT or FAT32 and
-copy games and covers onto it, in any folders you like. Put it in while the handheld is off. It is only ever
-read: saves, settings and `BIOS` files stay on the first card. This is new and has not been tried on the handheld yet.
+copy games and covers onto it, in any folders you like. Put it in while the handheld is off. The handheld only
+reads it: saves, settings and `BIOS` files stay on the first card. This is new and has not been tried on the handheld yet.
+
+**Without taking the second card out:** connect the handheld to a computer with a USB cable that carries data, not just
+power. Hold START + SELECT and choose **Copy games by USB**. The card in TF2 shows up as a drive. Copy games onto it and
+**eject it on the computer** when you are done: the new games are then on the shelf. Nobody can play meanwhile, and pulling
+the cable early can damage what is on the card. The first card, with the saves, is never shared. This has not been tried on
+the handheld yet either.
 
 kidglOveS plays the major consoles up to the first PlayStation, and the handhelds of that time and a
 little after:

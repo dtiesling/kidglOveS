@@ -310,13 +310,25 @@ void settings_save(void)
     fprintf(f, "# 24-hour clock. The same time twice = no bedtime\r\nbedtime=%02d:%02d\r\nwake_up=%02d:%02d\r\n",
             l->bed_start / 60, l->bed_start % 60, l->bed_end / 60, l->bed_end % 60);
     fprintf(f, "loudest_volume=%d\r\nbrightness=%d\r\n", settings.max_volume, settings.brightness);
-    for (int i = 0; i < ngames; i++) if (games[i].hidden) fprintf(f, "hide=%s\r\n", games[i].id);
+    char *now;                             /* what "hidden" will be: the cards may be searched again */
+    size_t len;
+    FILE *h2 = open_memstream(&now, &len);
+    fputc('\n', h2);
+    for (int i = 0; i < ngames; i++) if (games[i].hidden) {
+        fprintf(f, "hide=%s\r\n", games[i].id);
+        fprintf(h2, "%s\n", games[i].id);
+    }
     /* Those that aren't here now stay hidden: the second card may be back tomorrow. */
     for (const char *h = hidden ? hidden + 1 : ""; *h; h += strcspn(h, "\n") + 1) {
         int n = strcspn(h, "\n"), i = 0;
         while (i < ngames && (strncmp(games[i].id, h, n) || games[i].id[n])) i++;
-        if (n && i == ngames) fprintf(f, "hide=%.*s\r\n", n, h);
+        if (!n || i < ngames) continue;
+        fprintf(f, "hide=%.*s\r\n", n, h);
+        fprintf(h2, "%.*s\n", n, h);
     }
+    fclose(h2);
+    free(hidden);
+    hidden = now;
     fclose(f);
     snprintf(p, sizeof p, "%s/settings.ini", root);
     file_save(p, out, n, false);

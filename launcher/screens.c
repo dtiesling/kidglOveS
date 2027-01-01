@@ -582,6 +582,61 @@ void over_screen(void)
     free(list);
 }
 
+/* Lends the second card to a computer. The handheld stays awake, and can't read the card meanwhile. */
+static void usb_screen(void)
+{
+    enum { NO_CABLE_FOR = 600000 };        /* ms */
+    screen_message("One moment", NULL, HAPPY);
+    plat_present(true);
+    file_wait();
+    settings_save();                       /* the list of games is made anew below */
+    ShareStart start = plat_share_start();
+    long long quit_at = plat_ms() + NO_CABLE_FOR;
+    if (start != SHARE_OK) {
+        if (start == SHARE_NO_CARD) screen_message("No second card", "Put one into slot TF2 while the handheld is off", SAD);
+        else screen_message("That didn't work", "Switch the handheld off and on, then try again", SAD);
+        screen_button(28, 444, "B", "Back");
+        plat_present(true);
+        for (long long end = plat_ms() + 60000; plat_ms() < end && !(plat_poll() & (K_A | K_B | K_MENU));) plat_sleep(16);
+        return;
+    }
+    bool sure = false, redraw = true;
+    for (Share was = SHARE_WAITING;;) {
+        Share s = plat_share_state();
+        if (s == SHARE_EJECTED || battery_empty()) break;
+        if (s != was) { was = s; sure = false; redraw = true; }
+        if (s == SHARE_CONNECTED) quit_at = plat_ms() + NO_CABLE_FOR;
+        else if (plat_ms() > quit_at) break;
+        if (redraw) {                      /* only then: copying needs the processor */
+            if (sure) screen_message("Not ejected yet", "Stopping now can damage what is on the card. Eject the drive on the computer first.", SAD);
+            else if (s == SHARE_CONNECTED) screen_message("Connected", "Copy games onto the drive, then eject it on the computer", HAPPY);
+            else screen_message("Plug in the cable", "The second card shows up on the computer as a drive", HAPPY);
+            if (sure) screen_button(screen_button(28, 444, "A", "Stop"), 444, "B", "Back");
+            else screen_button(28, 444, "B", "Stop");
+            plat_present(true);
+            redraw = false;
+        }
+        plat_sleep(30);
+        unsigned k = plat_poll();
+        if (sure) {
+            if (k & K_A) break;
+            if (k & (K_B | K_MENU)) { sure = false; redraw = true; }
+        } else if (k & (K_B | K_MENU)) {
+            if (s != SHARE_CONNECTED) break;
+            sure = redraw = true;
+        }
+    }
+    screen_message("One moment", "Looking for new games", HAPPY);
+    plat_present(true);
+    bool readable = plat_share_stop();
+    library_scan();
+    if (!readable) {
+        screen_message("Can't read the card", "It needs to be formatted as exFAT or FAT32", SAD);
+        plat_present(true);
+        for (long long end = plat_ms() + 5000; plat_ms() < end && !(plat_poll() & (K_A | K_B | K_MENU));) plat_sleep(16);
+    }
+}
+
 static int step_in(const int *list, int n, int now, int d)
 {
     int i = 0;
@@ -593,7 +648,7 @@ static int step_in(const int *list, int n, int now, int d)
 ParentEnd parent_menu(void)
 {
     static const int minutes[] = { 0, 15, 30, 45, 60, 75, 90, 120, 150, 180, 240 };
-    enum { EXTRA, DAILY, BED, WAKE, LOUD, BRIGHT, GAMES, OVER, CLOCK, PIN, GLOVES, OFF, COUNT };
+    enum { EXTRA, DAILY, BED, WAKE, LOUD, BRIGHT, GAMES, OVER, USB, CLOCK, PIN, GLOVES, OFF, COUNT };
     Limits *l = &settings.limits;
     int at = 0, given = 0;
     long long quit_at = plat_ms() + 120000;    /* don't leave this open for small hands */
@@ -619,11 +674,11 @@ ParentEnd parent_menu(void)
         if (n.valid) clock_text(n.minute, s[CLOCK]); else strcpy(s[CLOCK], "Please set");
         strcpy(s[GLOVES], "Play yourself");
         static const char *name[COUNT] = { "Give 15 more minutes", "Play time each day", "Bedtime", "Wake-up time",
-            "Loudest volume", "Brightness", "Choose games", "Start a game over", "Date and time", "Change PIN",
-            "Take the gloves off", "Turn off" };
+            "Loudest volume", "Brightness", "Choose games", "Start a game over", "Copy games by USB",
+            "Date and time", "Change PIN", "Take the gloves off", "Turn off" };
         screen_heading("For grown-ups", NULL);
-        screen_panel(53, COUNT, 32);
-        for (int i = 0; i < COUNT; i++) screen_row(53 + i * 32, i == at, name[i], s[i][0] ? s[i] : NULL, i >= DAILY && i <= BRIGHT);
+        screen_panel(53, COUNT, 29);
+        for (int i = 0; i < COUNT; i++) screen_row(53 + i * 29, i == at, name[i], s[i][0] ? s[i] : NULL, i >= DAILY && i <= BRIGHT);
         screen_button(screen_button(screen_button(28, 446, "<  >", "Change"), 446, "A", "Choose"), 446, "B", "Done");
         plat_present(true);
         plat_sleep(5);
@@ -661,6 +716,7 @@ ParentEnd parent_menu(void)
             break;
         case GAMES: games_screen(); break;
         case OVER: over_screen(); break;
+        case USB: usb_screen(); quit_at = battery_empty() ? 0 : plat_ms() + 120000; break;
         case CLOCK: clock_screen("Bedtime and daily play time need this"); break;
         case PIN: pin_choose(true); break;
         case GLOVES: settings_save(); state_save(false); return PARENT_GLOVES_OFF;

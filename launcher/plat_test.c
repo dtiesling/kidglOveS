@@ -7,6 +7,7 @@
  *   background      let frames pass until the launcher's other processes are done
  *   battery N       set the charge (-1: unknown)
  *   charging N      1: plugged in, 0: not
+ *   usb STATE       what a computer does with the second card: none (there is no card), waiting, connected, ejected
  *   end             stop here (exit status 0)
  */
 #define _GNU_SOURCE
@@ -23,9 +24,9 @@
 /* Shared, so the script carries on inside the game process and back out again. */
 static struct {
     long long us, start;
-    int pos, left, battery;
+    int pos, left, battery, usb;
     unsigned hold;
-    bool clock_ok, screen, done, charging;
+    bool clock_ok, screen, done, charging, shared;
     Px shown[W * H];
 } *t;
 static char *script;
@@ -56,6 +57,25 @@ bool plat_audio_open(void) { return true; }
 bool plat_audio_write(const int16_t *lr, size_t n) { (void)lr; (void)n; return true; }
 void plat_audio_close(void) {}
 int plat_battery(bool *c) { *c = t->charging; return t->battery; }
+
+/* The computer puts KG_USB_FROM where KG_USB_TO says, by the time we get the card back. */
+ShareStart plat_share_start(void)
+{
+    if (t->usb < 0) return SHARE_NO_CARD;
+    t->shared = true;
+    printf("usb: shared\n");
+    return SHARE_OK;
+}
+Share plat_share_state(void) { return t->usb; }
+bool plat_share_stop(void)
+{
+    const char *from = getenv("KG_USB_FROM"), *to = getenv("KG_USB_TO");
+    if (!t->shared) abort();
+    t->shared = false;
+    if (from && to && rename(from, to)) perror(to);
+    printf("usb: stopped\n");
+    return !getenv("KG_USB_UNREADABLE");
+}
 
 void plat_now(Now *n)
 {
@@ -128,6 +148,7 @@ unsigned plat_poll(void)
         }
         else if (!strcmp(cmd, "shot")) shot(arg);
         else if (!strcmp(cmd, "battery")) t->battery = atoi(arg);
+        else if (!strcmp(cmd, "usb")) t->usb = arg[0] == 'n' ? -1 : arg[0] == 'w' ? SHARE_WAITING : arg[0] == 'c' ? SHARE_CONNECTED : SHARE_EJECTED;
         else if (!strcmp(cmd, "charging")) t->charging = atoi(arg);
         else if (!strcmp(cmd, "hold") || !strcmp(cmd, "press")) {
             t->hold = parse_keys(arg);

@@ -52,6 +52,9 @@ Tick these off:
 - [ ] A PlayStation game saves, goes on after MENU, and changes discs with SELECT + L2 + R2
 - [ ] With a second card in TF2 that has games in some folder (try exFAT and FAT32), they are on the shelf and play. `Logs/boot.txt` has a line starting with `second card:`
 - [ ] Without it, they are gone from the shelf, and back with their saves when it is back
+- [ ] With a second card in TF2 and a USB data cable to a computer, **Copy games by USB** in the grown-ups' menu: a drive shows up, and the handheld says "Connected". A copied game is on the shelf after ejecting the drive, and plays. Note how long a big file takes. `Logs/launcher.txt` has lines starting with `USB:`
+- [ ] The same once more, but pull the cable without ejecting: the handheld asks for the cable again, and B goes back
+- [ ] The handheld still charges, switched on and off
 - [ ] Volume buttons; loudest volume in the grown-ups' menu
 - [ ] Headphones play and silence the speaker, also when plugged in before a game starts; the speaker is back when they come out. `Logs/launcher.txt` has a line `headphones: in` or `headphones: out` each time
 - [ ] Brightness in the grown-ups' menu
