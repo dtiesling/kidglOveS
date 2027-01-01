@@ -59,6 +59,7 @@ Tick these off:
 - [ ] Headphones play and silence the speaker, also when plugged in before a game starts; the speaker is back when they come out. `Logs/launcher.txt` has a line `headphones: in` or `headphones: out` each time
 - [ ] Brightness in the grown-ups' menu
 - [ ] **Start a game over** in the grown-ups' menu: the game begins at its title
+- [ ] **Take the gloves off** in the grown-ups' menu: the mitten comes off a hand in under a second without stuttering (`Logs/launcher.txt` has a line `glove off:` with the number of frames), then a slate blue list of all games, hidden ones too. The cloth behind it doesn't shimmer. A game played there starts from the beginning, and the kids' shelf goes on where it was
 - [ ] Power button: screen off, and on again
 - [ ] A battery symbol shows up at the top right once the charge is down to 15 %, and goes away when charging
 - [ ] "Turn off" really turns it off; the clock is right after ten minutes off

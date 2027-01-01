@@ -19,6 +19,7 @@ void ui_circle(int cx, int cy, int r, Px c, int alpha);
 /* A blurred edge, soft pixels to either side. The middle is left out: draw the thing itself on top. */
 void ui_shadow(int x, int y, int w, int h, int r, int soft, Px c, int alpha);
 void ui_put(int x, int y, Px c, int alpha);
+void ui_blend(Px *p, Px c, int alpha);     /* the same, anywhere */
 /* How far below the top of the text a letter starts, and how tall it is. Returns the way to the next one. */
 float ui_letter(int cp, int size, int *top, int *h);
 int  ui_text_width(const char *s, int size);

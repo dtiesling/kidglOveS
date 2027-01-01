@@ -28,6 +28,7 @@ original card back brings the original system back.
 |:---:|:---:|
 | <img src="docs/images/shelf.png" width="400" alt="The shelf: large game tiles in rows of three, with a mitten peeking over the chosen one"><br>**The shelf.** All games in one place, last played first. | <img src="docs/images/game.png" width="400" alt="The game 2048 being played"><br>**Playing.** 2048 is included. MENU saves and goes back. |
 | <img src="docs/images/bedtime.png" width="400" alt="A sleeping mitten under a moon with the words Time for bed!"><br>**Bedtime.** Games are saved before time is up. | <img src="docs/images/grown-ups.png" width="400" alt="The grown-ups' menu with play time, bedtime, volume and other settings"><br>**For grown-ups.** Hidden behind two buttons and a PIN. |
+| <img src="docs/images/gloves-off.png" width="400" alt="Gloves off: a slate blue screen like suit cloth, with a list of all games, tabs for each console, and details of the chosen game"><br>**Gloves off.** Every game in one quiet list, for when the kids are asleep. | |
 
 <sub>Pictures come from the real interface, running on a computer. Apart from 2048, the games on the shelf are made-up examples.</sub>
 
@@ -37,6 +38,7 @@ original card back brings the original system back.
 - **Shows the battery.** It is on top of the shelf: red when nearly empty, with a flash while charging.
 - **Saves by itself.** Every game goes on exactly where it was left.
 - **Keeps to your limits.** Set minutes per day, bedtime, wake-up time and the loudest volume.
+- **Takes the gloves off.** Grown-ups can play too: every game, no limits, and saves of their own.
 - **Stays offline.** There is no networking in the system at all: no Wi-Fi, no store, no ads.
 - **Takes rough handling.** The system itself is never written to, so switching off at a bad moment
   can't break it. If a game crashes, the shelf comes back.
@@ -111,10 +113,15 @@ included except 2048.
 - **Choosing games:** hold START + SELECT and pick **Choose games**. A shows or hides one game, and X hides
   every game in the list, or shows them all when every one is hidden. Left and right turn the page, and holding
   up or down keeps scrolling. Y finds games by name or console, or lists only those on the shelf.
+- **Playing yourself:** hold START + SELECT and pick **Take the gloves off**. You get every game, hidden ones too,
+  without play time, bedtime or loudest volume, and none of it counts as the kids' play time. Your saves are apart
+  from theirs, in `Saves/Gloves off`. L1 and R1 change the console, Y searches, and START has the options,
+  with **Put the gloves back on**. Do that, or turn it off, before handing it over: it always starts with the kids' shelf,
+  but waking it from a short nap goes on where you were, without a PIN.
 - **Power button:** turns the screen off. After three minutes the handheld saves and powers down.
 - **Forgot the PIN?** It is in `settings.ini` on the KIDGLOVES drive. Limits stop a child with the
   handheld, not one with a computer.
-- **Backing up:** copy the `Saves` folder.
+- **Backing up:** copy the `Saves` folder. Yours are in there too.
 - **Starting a game from the beginning:** choose **Start a game over** in the grown-ups' menu.
   What the game saved by itself is kept, except the best score in 2048.
 - **If the power is cut mid-game,** at most about half a minute of play is lost.
