@@ -69,8 +69,9 @@ SETTINGS With the games on screen, hold START + SELECT for one second.
 
 GLOVES   "Take the gloves off" in the grown-ups' menu is for playing
 OFF      yourself: every game, no limits, and saves of your own in
-         "Saves/Gloves off". START has the options. Put the gloves back
-         on, or turn it off, before handing it to a child.
+         "Saves/Gloves off". X makes a game a favorite. START has the
+         options. Put the gloves back on, or turn it off, before
+         handing it to a child.
 
 SAVES    happen by themselves. MENU goes back to the games.
          Copy the "Saves" folder to back everything up. To start a game

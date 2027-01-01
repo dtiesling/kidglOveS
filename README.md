@@ -39,7 +39,7 @@ original card back brings the original system back.
 - **Shows the battery.** It is on top of the shelf: red when nearly empty, with a flash while charging.
 - **Saves by itself.** Every game goes on exactly where it was left.
 - **Keeps to your limits.** Set minutes per day, bedtime, wake-up time and the loudest volume.
-- **Takes the gloves off.** Grown-ups can play too: every game, no limits, and saves of their own.
+- **Takes the gloves off.** Grown-ups can play too: every game, no limits, and saves and favorites of their own.
 - **Stays offline.** There is no networking in the system at all: no Wi-Fi, no store, no ads.
 - **Takes rough handling.** The system itself is never written to, so switching off at a bad moment
   can't break it. If a game crashes, the shelf comes back.
@@ -165,7 +165,8 @@ included except 2048.
   up or down keeps scrolling. Y finds games by name or console, or lists only those on the shelf.
 - **Playing yourself:** hold START + SELECT and pick **Take the gloves off**. You get every game, hidden ones too,
   without play time, bedtime or loudest volume, and none of it counts as the kids' play time. Your saves are apart
-  from theirs, in `Saves/Gloves off`. L1 and R1 change the console, Y searches, and START has the options,
+  from theirs, in `Saves/Gloves off`. X makes a game a favorite, or no longer one, and your
+  favorites come first. L1 and R1 change the console, Y searches, and START has the options,
   with **Put the gloves back on**. Do that, or turn it off, before handing it over: it always starts with the kids' shelf,
   but waking it from a short nap goes on where you were, without a PIN.
 - **Power button:** turns the screen off. After three minutes the handheld saves and powers down.
