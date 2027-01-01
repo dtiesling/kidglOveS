@@ -6,7 +6,7 @@ import glob, os, re, sys
 images = glob.glob(os.path.join(os.path.abspath(os.environ["KG_IMAGES"]), "kidgloves-*.img.gz"))
 assert images, "no images in $KG_IMAGES"
 mac = sys.platform == "darwin"
-a = Analysis(["app.py"], datas=[(image, ".") for image in images], excludes=["PIL"])
+a = Analysis(["app.py"], datas=[("icon.png", "."), *((image, ".") for image in images)], excludes=["PIL"])
 pyz = PYZ(a.pure)
 common = dict(name="kidglOveS Updater", console=False, icon="icon.png", upx=False)
 if mac:

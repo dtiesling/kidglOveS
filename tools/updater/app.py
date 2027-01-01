@@ -47,6 +47,9 @@ class App:
         root.title("kidglOveS Updater")
         root.configure(bg=SKY)
         root.resizable(False, False)
+        if not MAC:                                 # there it comes with the app
+            icon = tk.PhotoImage(file=Path(__file__).with_name("icon.png"))
+            root.iconphoto(True, icon.subsample(4), icon.subsample(32))
         root.protocol("WM_DELETE_WINDOW", self.close)
         box = tk.Frame(root, bg=SKY, padx=36, pady=28)
         box.pack()
