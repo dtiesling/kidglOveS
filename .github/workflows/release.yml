@@ -1,11 +1,14 @@
 # Builds, tests and publishes a version from its tag; see .claude/skills/release/SKILL.md.
 # Starts when a tag is pushed, or from tag.yml. Started by hand on main (Actions > Release > Run workflow),
-# it builds and tests but publishes nothing.
+# it builds and tests but publishes nothing. The same happens when the system changes on main. That leaves the
+# finished system in the cache of main, so that a release only has to build the launcher.
 name: Release
 
 on:
   push:
     tags: ['v*']
+    branches: [main]
+    paths: [os/**, Makefile, .github/workflows/release.yml, .claude/skills/release/release.sh]
   workflow_dispatch:
 
 permissions: {}
@@ -43,6 +46,22 @@ jobs:
           sudo apt-get install -y --no-install-recommends bc bison build-essential cpio \
             device-tree-compiler dosfstools file flex ipxe-qemu libncurses-dev libssl-dev lz4 mtools \
             python3 qemu-system-arm qemu-system-data rsync unzip wget xz-utils
+      - name: Name what the system is made of
+        id: system
+        run: echo "key=$ImageOS-$(.claude/skills/release/release.sh key "$TAG")" >> "$GITHUB_OUTPUT"
+      - name: Get the finished system, if it was built before
+        id: finished
+        uses: actions/cache/restore@v5
+        with:
+          path: build/release/output
+          key: system-${{ steps.system.outputs.key }}
+      - name: Or else what was compiled for the last one
+        if: steps.finished.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@v5
+        with:
+          path: build/ccache
+          key: ccache-${{ steps.system.outputs.key }}
+          restore-keys: ccache-
       - name: Build and test
         env:
           KG_SHOTS: ${{ runner.temp }}/qemu
@@ -63,6 +82,20 @@ jobs:
           path: build/release/${{ env.TAG }}
           if-no-files-found: error
           overwrite: true
+
+      # Only main: other tags can't see what is kept for a tag.
+      - name: Keep the finished system
+        if: github.ref == 'refs/heads/main' && steps.finished.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: build/release/output
+          key: system-${{ steps.system.outputs.key }}
+      - name: Keep what was compiled
+        if: github.ref == 'refs/heads/main' && steps.finished.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: build/ccache
+          key: ccache-${{ steps.system.outputs.key }}
 
   publish:
     needs: build

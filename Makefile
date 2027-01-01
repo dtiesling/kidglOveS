@@ -9,6 +9,8 @@ OUT = $(WORK)/output
 DL = $(WORK)/dl
 JOBS ?= $(shell nproc)
 export BR2_DL_DIR = $(DL)
+# What was compiled before is not compiled again, also in a new output folder.
+export BR2_CCACHE_DIR = $(WORK)/ccache
 
 image: $(OUT)/.config
 	$(MAKE) -C $(OUT) -j$(JOBS)
