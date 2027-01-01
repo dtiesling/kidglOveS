@@ -158,7 +158,7 @@ static void on_audio(int16_t l, int16_t r) { int16_t f[2] = { l, r }; on_audio_b
 
 static int gain(void)
 {
-    int v = state.volume * settings.max_volume / 100;  /* 0..100 */
+    int v = state.volume * (gloves_off ? 100 : settings.max_volume) / 100;  /* 0..100 */
     return v * v * 256 / 10000;                        /* ears hear loudness on a curve */
 }
 
@@ -520,6 +520,7 @@ static bool insert(void)
 static GameEnd play(void)
 {
     static Px clean[W * H];                /* the last picture without anything drawn over it */
+    if (gloves_off) mkdir(strcpy(saves_dir, "/tmp/gloves-off"), 0755);      /* not even what is only kept until switching off is shared */
     if (game->sys->own_saves) saves_folder(game, saves_dir);
     if (!insert()) return GAME_BROKEN;
     sram_load();
@@ -589,7 +590,7 @@ static GameEnd play(void)
             next_check = now + 500;
             plat_now(&n);
             policy_roll_day(&state.usage, &n);
-            left = policy_remaining(&settings.limits, &state.usage, &n, NULL);
+            left = gloves_off ? UNLIMITED : policy_remaining(&settings.limits, &state.usage, &n, NULL);
             if (left <= 0) return leave(GAME_TIME_UP, clean);
             if (battery_empty()) return leave(GAME_LOW_BATTERY, clean);
         }

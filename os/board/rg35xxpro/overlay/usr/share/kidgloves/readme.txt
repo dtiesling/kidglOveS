@@ -64,6 +64,11 @@ SETTINGS With the games on screen, hold START + SELECT for one second.
          Forgot the PIN? It is in settings.ini on this card:
          right-click it, Open With, TextEdit.
 
+GLOVES   "Take the gloves off" in the grown-ups' menu is for playing
+OFF      yourself: every game, no limits, and saves of your own in
+         "Saves/Gloves off". START has the options. Put the gloves back
+         on, or turn it off, before handing it to a child.
+
 SAVES    happen by themselves. MENU goes back to the games.
          Copy the "Saves" folder to back everything up. To start a game
          from the beginning, choose "Start a game over" in the
