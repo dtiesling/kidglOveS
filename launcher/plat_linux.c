@@ -429,7 +429,7 @@ int plat_battery(bool *charging)
     return read_int(p, -1);
 }
 
-/* ---- the second card as a USB drive ---- */
+/* ---- the second card, or the system, as a USB drive ---- */
 #define SECOND_CARD "/usr/lib/kidgloves/second-card "
 #define GADGET "/sys/kernel/config/usb_gadget/kidgloves/"
 
@@ -439,9 +439,9 @@ static int run(const char *cmd)
     return WIFEXITED(st) ? WEXITSTATUS(st) : -1;
 }
 
-ShareStart plat_share_start(void)
+ShareStart plat_share_start(bool system)
 {
-    int st = run(SECOND_CARD "share");
+    int st = run(system ? SECOND_CARD "share-system" : SECOND_CARD "share");
     return st == 0 ? SHARE_OK : st == 1 ? SHARE_NO_CARD : SHARE_FAILED;
 }
 

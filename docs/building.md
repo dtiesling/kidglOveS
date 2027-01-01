@@ -15,6 +15,10 @@ much faster than the first time.
 
 `KG_CORES` is a folder of libretro cores built for your own computer.
 
+To put a build on a card that already has kidglOveS, without erasing it: `tools/update-card.py build/output/images/kidgloves-rg35xxpro.img.gz`.
+It replaces the files on KGBOOT but not the bootloader in front of it. So a new system should also start with the bootloader of
+older versions.
+
 To publish a version, use `/release` in Claude Code, also in a cloud session. It opens a pull request with the
 release notes. Merging it makes GitHub Actions tag `main`, then build, test and publish the image. The steps are
 in [.claude/skills/release](../.claude/skills/release/SKILL.md).

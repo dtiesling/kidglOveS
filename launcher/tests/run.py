@@ -653,6 +653,21 @@ def usb_copy():
     c.run(menu + "usb none\npress A\nwait 5\nshot none.ppm\npress B\nwait 5"); assert "usb: shared" not in c.log
     return c
 
+def usb_update():
+    """A computer gets the system, with or without a second card, and the handheld turns off to start the new one."""
+    c = Card("update", roms=False)
+    menu = PARENT + "press DOWN\n" * 9 + "usb none\nshot menu.ppm\npress A\nwait 5\n"
+    off = c.run(menu + "shot plug.ppm\nusb connected\nwait 300\nshot connected.ppm\nusb ejected\nwait 5\nshot done.ppm\npress A\nwait 400\nshot never.ppm")
+    assert off == 0 and not (c.dir / "never.ppm").exists(), c.log
+    assert c.log.count("usb: system shared") == c.log.count("usb: stopped") == 1 and "usb: shared" not in c.log, c.log
+    # B at the end goes back to the menu
+    c.run(menu + "usb connected\nwait 5\nusb ejected\nwait 5\npress B\nwait 5\nshot back.ppm")
+    assert c.pixel("back.ppm", 30, 330) == c.pixel("menu.ppm", 30, 330)
+    # Stopped before it was ejected: asks first, and doesn't talk of a new version
+    c.run(menu + "usb connected\nwait 5\npress B\nwait 5\npress A\nwait 5\nshot back.ppm")
+    assert "usb: stopped" in c.log and c.pixel("back.ppm", 30, 330) == c.pixel("menu.ppm", 30, 330)
+    return c
+
 def long_names():
     c = Card("names", roms=False)
     g = c.dir / "Games"; g.mkdir()
@@ -742,7 +757,7 @@ GAMES = {"Colour Hop.gbc": (0, 255, 0), "Forest Walk (Demo).gb": None, "Ice Slid
 CORE = {"gb": "gambatte", "gbc": "gambatte", "zip": "gambatte", "nes": "fceumm", "gba": "mgba", "sfc": "snes9x"}
 
 def main():
-    tests = [first_run, hello, kept_covers, saves_and_resume, start_over, pulled_battery, daily_limit, bedtime, gloves_off, glove_comes_off, gloves_off_find, wrong_pin, parent_settings, all_games, find_games, pictures, console_marks, photos, photo_of_title, any_folder, second_card, usb_copy, long_names, broken_games, which_console, missing_bios, own_saves,
+    tests = [first_run, hello, kept_covers, saves_and_resume, start_over, pulled_battery, daily_limit, bedtime, gloves_off, glove_comes_off, gloves_off_find, wrong_pin, parent_settings, all_games, find_games, pictures, console_marks, photos, photo_of_title, any_folder, second_card, usb_copy, usb_update, long_names, broken_games, which_console, missing_bios, own_saves,
              crash_on_resume, interrupted_save, nap_and_power, battery_on_shelf, empty_battery]
     skipped = []
     for n, col in GAMES.items():

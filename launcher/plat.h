@@ -35,12 +35,13 @@ bool plat_audio_write(const int16_t *lr, size_t frames);
 void plat_audio_close(void);
 #define AUDIO_RATE 48000
 
-/* The second card as a USB drive for a computer. Meanwhile it is not there for us. */
+/* The second card as a USB drive for a computer. Meanwhile it is not there for us.
+ * Or the system on the first card, to update it: that we only need to start. */
 typedef enum { SHARE_OK, SHARE_NO_CARD, SHARE_FAILED } ShareStart;
 typedef enum { SHARE_WAITING, SHARE_CONNECTED, SHARE_EJECTED } Share;
-ShareStart plat_share_start(void);
+ShareStart plat_share_start(bool system);
 Share plat_share_state(void);
-bool plat_share_stop(void);                /* false: nothing on it that we can read */
+bool plat_share_stop(void);                /* false: nothing on the second card that we can read */
 
 int  plat_battery(bool *charging);         /* percent, -1 if unknown */
 void plat_now(Now *n);

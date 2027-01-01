@@ -52,6 +52,10 @@ End with:
 
 - How to install: write `kidgloves-rg35xxpro-vX.Y.Z.img.gz`, or `kidgloves-r36s-vX.Y.Z.img.gz` for the R36S, to a spare microSD card, which **erases the
   card**, with a link to `docs/first-test.md` at the tag.
+- How to update: `update-card.py`, which is published with the images, keeps games and saves. Link to the README's
+  "Update" section at the tag. It does not replace the bootloader. If the new system doesn't start with the one of an earlier
+  version (look for changes to `uboot.config`, the `uboot` patches, `r36s-bootloader` or `genimage.cfg`), say that those cards
+  have to be written as a whole, which erases them.
 - Any warning in the README's status section that still applies.
 - That Snes9x, Genesis Plus GX and PicoDrive are included and may not be used commercially, so the image
   may be shared for free but not sold.
