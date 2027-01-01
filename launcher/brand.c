@@ -102,10 +102,11 @@ static float features(float x, float y, Mood mood)
     return d;
 }
 
-void brand_mitten(float cx, float cy, float h, float tilt, Mood mood)
+/* Only the rows of the screen from the one to the other */
+static void mitten_rows(float cx, float cy, float h, float tilt, Mood mood, int from, int to)
 {
     float s = sinf(tilt), c = cosf(tilt), reach = h * 0.66f;
-    for (int py = cy - reach; py <= cy + reach; py++)
+    for (int py = from; py <= to; py++)
         for (int px = cx - reach; px <= cx + reach; px++) {
             float X = (px + 0.5f - cx) / h, Y = (py + 0.5f - cy) / h;
             float x = X * c + Y * s, y = Y * c - X * s;
@@ -128,6 +129,11 @@ void brand_mitten(float cx, float cy, float h, float tilt, Mood mood)
             ui_put(px, py, 0x3b1420, ON(features(fx, fy, mood) * 0.62f));
             #undef ON
         }
+}
+
+void brand_mitten(float cx, float cy, float h, float tilt, Mood mood)
+{
+    mitten_rows(cx, cy, h, tilt, mood, cy - h * 0.66f, cy + h * 0.66f);
 }
 
 /* ---- the hand that was in it ---- */
@@ -157,40 +163,38 @@ typedef struct { Px px[SIDE * SIDE]; unsigned char a[SIDE * SIDE]; } Sprite;
 static float ramp(float t, float from, float to) { return clamp((t - from) / (to - from), 0, 1); }
 static float settle(float t) { return 1 - (1 - t) * (1 - t) * (1 - t); }      /* quick off, gently in */
 
-static void sprite_mitten(Sprite *s, Mood mood)
+static void sprite_mitten_row(Sprite *s, Mood mood, int v)
 {
-    static Px keep[W * H];
     const float h = BIG * 1.06f;
-    memcpy(keep, fb, sizeof fb);
-    brand_mitten(W / 2, H / 2, h, 0, mood);
-    for (int v = 0; v < SIDE; v++)
-        for (int u = 0; u < SIDE; u++) {
-            float x = (u + 0.5f - SIDE / 2) / h, y = (v + 0.5f - SIDE / 2) / h;
-            float hand = joined(box(x, y, -0.05f, -0.10f, 0.29f, 0.40f, 0.285f), capsule(x, y, 0.16f, 0.12f, 0.36f, -0.09f, 0.105f), 0.05f);
-            float cuff = box(x, y, -0.05f, 0.36f, 0.29f, 0.125f, 0.075f), d = fminf(hand, cuff);
-            int i = v * SIDE + u;
-            s->a[i] = (int)(clamp(0.5f - d * h, 0, 1) * 255);
-            s->px[i] = s->a[i] == 255 ? fb[(v + (H - SIDE) / 2) * W + u + (W - SIDE) / 2] : cuff < hand ? C_WHITE : C_MITTEN;
-        }
-    memcpy(fb, keep, sizeof fb);
+    Px keep[W], *row = fb + (v + (H - SIDE) / 2) * W;
+    memcpy(keep, row, sizeof keep);
+    mitten_rows(W / 2, H / 2, h, 0, mood, v + (H - SIDE) / 2, v + (H - SIDE) / 2);
+    for (int u = 0; u < SIDE; u++) {
+        float x = (u + 0.5f - SIDE / 2) / h, y = (v + 0.5f - SIDE / 2) / h;
+        float hand = joined(box(x, y, -0.05f, -0.10f, 0.29f, 0.40f, 0.285f), capsule(x, y, 0.16f, 0.12f, 0.36f, -0.09f, 0.105f), 0.05f);
+        float cuff = box(x, y, -0.05f, 0.36f, 0.29f, 0.125f, 0.075f), d = fminf(hand, cuff);
+        int i = v * SIDE + u;
+        s->a[i] = (int)(clamp(0.5f - d * h, 0, 1) * 255);
+        s->px[i] = s->a[i] == 255 ? row[u + (W - SIDE) / 2] : cuff < hand ? C_WHITE : C_MITTEN;
+    }
+    memcpy(row, keep, sizeof keep);
 }
 
-static void sprite_hand(Sprite *s, float spread)
+static void sprite_hand_row(Sprite *s, float spread, int v)
 {
-    for (int v = 0; v < SIDE; v++)
-        for (int u = 0; u < SIDE; u++) {
-            float x = (u + 0.5f - SIDE / 2) / BIG, y = (v + 0.5f - SIDE / 2) / BIG;
-            float d = joined(bare(x, y, spread), fmaxf(fabsf(x + 0.04f) - 0.125f, 0.1f - y), 0.06f);
-            float shirt = box(x, y, -0.04f, 0.45f, 0.175f, 0.09f, 0.02f);
-            if (y > 0.45f) d = 1;
-            d = fminf(d, shirt);
-            int i = v * SIDE + u;
-            s->a[i] = (int)(clamp(0.5f - (d - 0.014f) * BIG, 0, 1) * 255);          /* with an outline */
-            s->px[i] = 0x27303d;
-            ui_blend(&s->px[i], shirt <= 0 ? C_WHITE : 0xf6e9dc, (int)(clamp(0.5f - d * BIG, 0, 1) * 255));
-            ui_blend(&s->px[i], 0x27303d, (int)(clamp(1 - fabsf(shirt - 0.007f) * BIG / 2, 0, 1) * 255));
-            ui_blend(&s->px[i], 0x8f5d3f, (int)(clamp(0.5f - (hypotf(x - 0.08f, y - 0.395f) - 0.016f) * BIG, 0, 1) * 255));      /* a cufflink */
-        }
+    for (int u = 0; u < SIDE; u++) {
+        float x = (u + 0.5f - SIDE / 2) / BIG, y = (v + 0.5f - SIDE / 2) / BIG;
+        float d = joined(bare(x, y, spread), fmaxf(fabsf(x + 0.04f) - 0.125f, 0.1f - y), 0.06f);
+        float shirt = box(x, y, -0.04f, 0.45f, 0.175f, 0.09f, 0.02f);
+        if (y > 0.45f) d = 1;
+        d = fminf(d, shirt);
+        int i = v * SIDE + u;
+        s->a[i] = (int)(clamp(0.5f - (d - 0.014f) * BIG, 0, 1) * 255);          /* with an outline */
+        s->px[i] = 0x27303d;
+        ui_blend(&s->px[i], shirt <= 0 ? C_WHITE : 0xf6e9dc, (int)(clamp(0.5f - d * BIG, 0, 1) * 255));
+        ui_blend(&s->px[i], 0x27303d, (int)(clamp(1 - fabsf(shirt - 0.007f) * BIG / 2, 0, 1) * 255));
+        ui_blend(&s->px[i], 0x8f5d3f, (int)(clamp(0.5f - (hypotf(x - 0.08f, y - 0.395f) - 0.016f) * BIG, 0, 1) * 255));      /* a cufflink */
+    }
 }
 
 /* lean: how far each row moves over for each one above the middle. Enough of a turn for a small angle.
@@ -228,20 +232,22 @@ static void sleeve(int cx, int top)
 #define POSES 3
 static Sprite mitten[2], hand[POSES];
 
-bool brand_glove_prepare(void)
+bool brand_glove_prepare(int ms)
 {
-    static int done;
-    if (done == 2 + POSES) return false;
-    if (done < 2) sprite_mitten(&mitten[done], done ? SAD : HAPPY);
-    else sprite_hand(&hand[done - 2], (done - 2) / (POSES - 1.f));
-    done++;
-    return true;
+    static int done, row;
+    for (long long end = plat_ms() + ms; done < 2 + POSES;) {
+        if (done < 2) sprite_mitten_row(&mitten[done], done ? SAD : HAPPY, row);
+        else sprite_hand_row(&hand[done - 2], (done - 2) / (POSES - 1.f), row);
+        if (++row == SIDE) { row = 0; done++; }
+        if (plat_ms() >= end) break;
+    }
+    return done < 2 + POSES;
 }
 
 void brand_glove_off(const Px *before, const Px *after)
 {
     enum { MS = 900 };
-    while (brand_glove_prepare()) {}
+    while (brand_glove_prepare(1000)) {}
     int frames = 0;
     long long start = plat_ms();
     for (;;) {                             /* by the clock: a slow moment costs frames, not time */

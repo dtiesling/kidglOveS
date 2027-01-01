@@ -705,7 +705,7 @@ ParentEnd parent_menu(void)
         plat_sleep(5);
         unsigned k = plat_poll();
         if (k) quit_at = plat_ms() + 120000;
-        else if (at == GLOVES) brand_glove_prepare();         /* so that it starts at once */
+        else if (at == GLOVES) brand_glove_prepare(8);        /* so that it starts at once. In small steps: buttons are not read meanwhile */
         if (k & K_UP) at = (at + COUNT - 1) % COUNT;
         if (k & K_DOWN) at = (at + 1) % COUNT;
         int d = (k & K_RIGHT ? 1 : 0) - (k & K_LEFT ? 1 : 0);
