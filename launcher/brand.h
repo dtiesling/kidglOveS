@@ -10,8 +10,8 @@ void brand_suit(void);                     /* the one for grown-ups: suit cloth 
 void brand_mitten(float cx, float cy, float h, float tilt, Mood mood);
 /* A bare hand, in one colour */
 void brand_hand(float cx, float cy, float h, Px c);
-/* Draws one of the pieces for brand_glove_off, ahead of time. False: there is nothing left to do. */
-bool brand_glove_prepare(void);
+/* Draws the pieces for brand_glove_off ahead of time, for about that long. False: there is nothing left to do. */
+bool brand_glove_prepare(int ms);
 /* The mitten is pulled off a hand and takes one screen along with it, leaving the other. Under a second, any button skips it. */
 void brand_glove_off(const Px *before, const Px *after);
 /* The name. y is the top of the text, align as for ui_text. */
