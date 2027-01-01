@@ -1,0 +1,96 @@
+#!/bin/sh
+# The card in the second slot, with more games.
+#   mount     for the handheld to read, on /games2
+#   share     take it away from the handheld and offer it as a USB drive. Exit status: 1 = there is no card, 2 = it won't work
+#   unshare   and back. Exit status: 1 = there is nothing we can read on it
+# The launcher looks in the gadget's folder for what the computer is doing; see plat_linux.c.
+gadget=/sys/kernel/config/usb_gadget/kidgloves
+lun=$gadget/functions/mass_storage.0/lun.0
+say() { read up rest < /proc/uptime; echo "$up s: $*"; }
+
+# Any card but the one we were started from, whose name "boot" has left here. Without that name there is
+# no telling which is which, so nothing is ever shared.
+first=$(cat /tmp/first-card 2>/dev/null)
+second=
+find_card() {
+	for try in $(seq 25); do
+		for d in /sys/class/block/mmcblk[0-9] /sys/class/block/vd[a-z]; do
+			[ -e "$d" ] && [ "/dev/${d##*/}" != "$first" ] && second=/dev/${d##*/} && return 0
+		done
+		sleep 0.02
+	done
+	return 1
+}
+
+# Only ever read: saves and settings are on the first card. Nothing tells whether the slot is empty, so that
+# is what half a second without a card means.
+mount_card() {
+	find_card || { say "no second card"; return 1; }
+	# Partitions can show up a moment after the card: this returns when they are all there.
+	for try in $(seq 25); do [ -b "$second" ] && break; sleep 0.02; done
+	blockdev --rereadpt "$second" || sleep 0.2
+	# The biggest one that can be read; a Mac may put a small one of its own first. Some cards have
+	# no partitions at all.
+	parts=$(for part in "$second"?*; do
+		[ -b "$part" ] && echo "$(cat /sys/class/block/${part##*/}/size) $part"
+	done | sort -rn | cut -d' ' -f2)
+	for part in $parts "$second"; do
+		mount -t vfat -o ro,noatime,utf8,shortname=mixed "$part" /games2 2>/dev/null \
+			|| mount -t exfat -o ro,noatime "$part" /games2 2>/dev/null || continue
+		say "second card: $part"
+		return 0
+	done
+	say "second card $second: not FAT32 or exFAT"
+	return 1
+}
+
+remove_gadget() {
+	[ -d $gadget ] || return 0
+	echo > $gadget/UDC		# off the bus first
+	rm -f $gadget/configs/c.1/mass_storage.0
+	rmdir $gadget/configs/c.1/strings/0x409 $gadget/configs/c.1 $gadget/functions/mass_storage.0 \
+		$gadget/strings/0x409 $gadget
+	sync
+} 2>/dev/null
+
+make_gadget() {
+	grep -q " /sys/kernel/config " /proc/mounts || mount -t configfs none /sys/kernel/config || return
+	mkdir -p $gadget/strings/0x409 $gadget/configs/c.1/strings/0x409 $gadget/functions/mass_storage.0 || return
+	echo 0x1d6b > $gadget/idVendor		# the Linux Foundation's, for gadgets like this one
+	echo 0x0104 > $gadget/idProduct
+	echo 000000000001 > $gadget/strings/0x409/serialnumber		# a drive has to have one of 12 digits or more
+	echo kidglOveS > $gadget/strings/0x409/manufacturer
+	echo "kidglOveS games" > $gadget/strings/0x409/product
+	echo "Second card" > $gadget/configs/c.1/strings/0x409/configuration
+	echo 500 > $gadget/configs/c.1/MaxPower				# it charges meanwhile
+	echo 1 > $lun/removable						# so the computer can eject it
+	echo "kidgloveGames           " > $lun/inquiry_string		# 8 letters for the maker, 16 for the name
+	echo "$second" > $lun/file || return
+	ln -s $gadget/functions/mass_storage.0 $gadget/configs/c.1/ || return
+	echo "$1" > $gadget/UDC
+}
+
+case $1 in
+mount)
+	mount_card ;;
+share)
+	remove_gadget
+	[ -n "$first" ] || { say "USB: don't know which card is which"; exit 2; }
+	find_card || { say "USB: no second card"; exit 1; }
+	udc=$(ls /sys/class/udc 2>/dev/null | head -n 1)
+	[ -n "$udc" ] || { say "USB: this port can't do it"; exit 2; }
+	if grep -q " /games2 " /proc/mounts; then umount /games2 || { say "USB: second card in use"; exit 2; }; fi
+	# Two at once would ruin it.
+	if grep -q "^$second" /proc/mounts; then say "USB: $second is in use"; mount_card; exit 2; fi
+	if ! make_gadget "$udc"; then
+		say "USB: could not share $second"
+		remove_gadget
+		mount_card
+		exit 2
+	fi
+	say "USB: sharing $second on $udc" ;;
+unshare)
+	remove_gadget
+	say "USB: done"
+	mount_card ;;
+esac

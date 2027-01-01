@@ -234,6 +234,7 @@ int main(int argc, char **argv)
 
         combo = (keys_held & (K_START | K_SELECT)) == (K_START | K_SELECT) ? combo + 1 : 0;
         if (combo == 60) {
+            photos_pause();                    /* it may be using the second card, and games can change places */
             if (parent_menu()) return goodbye(NULL);
             shelf_build();
             if (at >= nshelf) at = nshelf ? nshelf - 1 : 0;

@@ -546,6 +546,40 @@ def second_card():
         for d in (c.dir / ".two", g2, g2 / "Sub"): d.chmod(0o755)
     return c
 
+def usb_copy():
+    """A computer gets the second card, and what it put there is on the shelf afterwards, without switching off."""
+    c = Card("usb", roms=False)
+    c.second = c.dir / ".two"
+    (c.dir / "Games").mkdir(); c.second.mkdir()
+    (c.second / "Old.nes").write_bytes(b"x")
+    (c.dir / "settings.ini").write_text("pin=5555\nhide=Old.nes\n")
+    new = c.dir / ".new"
+    def copied(): new.mkdir(); (new / "New.nes").write_bytes(b"y"); png(new / "New.png", (0, 255, 0))
+    env = dict(KG_USB_FROM=str(new), KG_USB_TO=str(c.second / "New"))
+    menu = PARENT + "press DOWN\n" * 8
+    tile = lambda shot, i: c.pixel(shot, 26 + i * 204 + 90, 92 + 60)
+    # Old is put back on the shelf first: the new search must not hide it again. Then plugged in, copied, ejected.
+    copied()
+    c.run("wait 5\n" + PARENT + "press DOWN\n" * 6 + "press A\nwait 3\npress DOWN\npress A\npress B\nwait 2\npress DOWN\npress DOWN\nshot menu.ppm\n"
+          "press A\nwait 5\nshot plug.ppm\nusb connected\nwait 40000\nshot connected.ppm\nusb ejected\nwait 5\nshot back.ppm\npress B\nwait 5\nshot shelf.ppm", **env)
+    assert c.log.count("usb: shared") == c.log.count("usb: stopped") == 1, c.log
+    assert "hide=" not in (c.dir / "settings.ini").read_text()
+    assert near(tile("shelf.ppm", 1), (0, 255, 0)), "the new game is not on the shelf"
+    assert tile("shelf.ppm", 2) != c.pixel("shelf.ppm", 10, 470) and c.pixel("back.ppm", 30, 330) == c.pixel("menu.ppm", 30, 330), "not back in the menu"
+    # B while it is connected asks first. B again goes on, A stops.
+    c.run(menu + "press A\nusb connected\nwait 5\npress B\nwait 5\nshot sure.ppm\npress B\nwait 5\nshot on.ppm")
+    assert "usb: stopped" not in c.log and (c.dir / "sure.ppm").read_bytes() != (c.dir / "on.ppm").read_bytes()
+    assert (c.dir / "on.ppm").read_bytes() == (c.dir / "connected.ppm").read_bytes()
+    c.run(menu + "press A\nusb connected\nwait 5\npress B\nwait 5\npress A\nwait 5", KG_USB_UNREADABLE="1")
+    assert "usb: stopped" in c.log
+    # Nothing plugged in: B stops at once, and so does the time
+    c.run(menu + "press A\nwait 5\npress B\nwait 5"); assert "usb: stopped" in c.log
+    c.run(menu + "press A\nwait 37000"); assert "usb: stopped" in c.log
+    # An empty battery gives the card back before switching off
+    assert c.run(menu + "press A\nwait 5\nbattery 2\nwait 400") == 0 and "usb: stopped" in c.log
+    c.run(menu + "usb none\npress A\nwait 5\nshot none.ppm\npress B\nwait 5"); assert "usb: shared" not in c.log
+    return c
+
 def long_names():
     c = Card("names", roms=False)
     g = c.dir / "Games"; g.mkdir()
@@ -635,7 +669,7 @@ GAMES = {"Colour Hop.gbc": (0, 255, 0), "Forest Walk (Demo).gb": None, "Ice Slid
 CORE = {"gb": "gambatte", "gbc": "gambatte", "zip": "gambatte", "nes": "fceumm", "gba": "mgba", "sfc": "snes9x"}
 
 def main():
-    tests = [first_run, hello, kept_covers, saves_and_resume, start_over, pulled_battery, daily_limit, bedtime, wrong_pin, parent_settings, all_games, find_games, pictures, console_marks, photos, photo_of_title, any_folder, second_card, long_names, broken_games, which_console, missing_bios, own_saves,
+    tests = [first_run, hello, kept_covers, saves_and_resume, start_over, pulled_battery, daily_limit, bedtime, wrong_pin, parent_settings, all_games, find_games, pictures, console_marks, photos, photo_of_title, any_folder, second_card, usb_copy, long_names, broken_games, which_console, missing_bios, own_saves,
              crash_on_resume, interrupted_save, nap_and_power, battery_on_shelf, empty_battery]
     skipped = []
     for n, col in GAMES.items():

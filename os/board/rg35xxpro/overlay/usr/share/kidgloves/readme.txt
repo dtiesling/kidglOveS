@@ -33,6 +33,9 @@ DISCS    Keep the .cue and all its .bin files together, or use .iso or
 2ND CARD A card in slot TF2 can hold more games. Format it as exFAT or
          FAT32 and use any folders you like. Put it in while the
          handheld is off. Saves, settings and BIOS stay on this card.
+         To copy games onto it without taking it out, connect a USB data
+         cable and choose "Copy games by USB" in the grown-ups' menu.
+         Eject the drive on the computer before you pull the cable.
 
 BIOS     Some consoles need a file from the real machine, with exactly
          this name, in the folder "BIOS":
