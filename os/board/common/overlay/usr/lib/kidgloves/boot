@@ -21,6 +21,7 @@ for try in $(seq 300); do
 	sleep 0.03
 done
 stamp "card found: $boot"
+[ -n "$boot" ] && echo "$boot" > /tmp/boot-partition	# for "second-card share-system"
 
 # The R36S comes with different screens. A number here means that one was picked with the buttons at
 # start-up, and that the kernel runs with it: remember it for the next start. See board/r36s/boot.ini.

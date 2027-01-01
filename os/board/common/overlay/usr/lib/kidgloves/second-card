@@ -2,7 +2,9 @@
 # The card in the second slot, with more games.
 #   mount     for the handheld to read, on /games2
 #   share     take it away from the handheld and offer it as a USB drive. Exit status: 1 = there is no card, 2 = it won't work
-#   unshare   and back. Exit status: 1 = there is nothing we can read on it
+#   share-system    offer the partition with the system instead, for tools/updater. We run from memory and don't
+#             need it, and the one with games and saves stays ours. Exit status: 2 = it won't work
+#   unshare   and back. Exit status: 1 = there is nothing we can read on the second card
 # The launcher looks in the gadget's folder for what the computer is doing; see plat_linux.c.
 gadget=/sys/kernel/config/usb_gadget/kidgloves
 lun=$gadget/functions/mass_storage.0/lun.0
@@ -53,6 +55,7 @@ remove_gadget() {
 	sync
 } 2>/dev/null
 
+# $1 = the port, $2 = what to share, $3 = its name, of 16 letters at most
 make_gadget() {
 	grep -q " /sys/kernel/config " /proc/mounts || mount -t configfs none /sys/kernel/config || return
 	mkdir -p $gadget/strings/0x409 $gadget/configs/c.1/strings/0x409 $gadget/functions/mass_storage.0 || return
@@ -60,12 +63,12 @@ make_gadget() {
 	echo 0x0104 > $gadget/idProduct
 	echo 000000000001 > $gadget/strings/0x409/serialnumber		# a drive has to have one of 12 digits or more
 	echo kidglOveS > $gadget/strings/0x409/manufacturer
-	echo "kidglOveS games" > $gadget/strings/0x409/product
-	echo "Second card" > $gadget/configs/c.1/strings/0x409/configuration
+	echo "kidglOveS $3" > $gadget/strings/0x409/product
+	echo "$3" > $gadget/configs/c.1/strings/0x409/configuration
 	echo 500 > $gadget/configs/c.1/MaxPower				# it charges meanwhile
 	echo 1 > $lun/removable						# so the computer can eject it
-	echo "kidgloveGames           " > $lun/inquiry_string		# 8 letters for the maker, 16 for the name
-	echo "$second" > $lun/file || return
+	printf 'kidglove%-16s\n' "$3" > $lun/inquiry_string		# 8 letters for the maker, 16 for the name
+	echo "$2" > $lun/file || return
 	ln -s $gadget/functions/mass_storage.0 $gadget/configs/c.1/ || return
 	echo "$1" > $gadget/UDC
 }
@@ -82,15 +85,28 @@ share)
 	if grep -q " /games2 " /proc/mounts; then umount /games2 || { say "USB: second card in use"; exit 2; }; fi
 	# Two at once would ruin it.
 	if grep -q "^$second" /proc/mounts; then say "USB: $second is in use"; mount_card; exit 2; fi
-	if ! make_gadget "$udc"; then
+	if ! make_gadget "$udc" "$second" Games; then
 		say "USB: could not share $second"
 		remove_gadget
 		mount_card
 		exit 2
 	fi
 	say "USB: sharing $second on $udc" ;;
+share-system)
+	remove_gadget
+	system=$(cat /tmp/boot-partition 2>/dev/null)
+	[ -n "$system" ] || { say "USB: don't know where the system is"; exit 2; }
+	udc=$(ls /sys/class/udc 2>/dev/null | head -n 1)
+	[ -n "$udc" ] || { say "USB: this port can't do it"; exit 2; }
+	if grep -q "^$system " /proc/mounts; then say "USB: $system is in use"; exit 2; fi
+	if ! make_gadget "$udc" "$system" System; then
+		say "USB: could not share $system"
+		remove_gadget
+		exit 2
+	fi
+	say "USB: sharing $system on $udc" ;;
 unshare)
 	remove_gadget
 	say "USB: done"
-	mount_card ;;
+	grep -q " /games2 " /proc/mounts || mount_card ;;
 esac

@@ -101,8 +101,17 @@ jobs:
           path: build/ccache
           key: ccache-${{ runner.os }}-${{ matrix.board }}-${{ steps.system.outputs.key }}
 
-  publish:
+  # The apps that put the images on a card that already has kidglOveS
+  updater:
     needs: build
+    permissions:
+      contents: read
+    uses: ./.github/workflows/updater.yml
+    with:
+      version: ${{ github.ref_type == 'tag' && github.ref_name || 'v0.0.0-trial' }}
+
+  publish:
+    needs: [build, updater]
     if: github.ref_type == 'tag'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -115,6 +124,11 @@ jobs:
       - uses: actions/download-artifact@v7
         with:
           pattern: kidgloves-*-${{ env.TAG }}
+          merge-multiple: true
+          path: build/release/${{ env.TAG }}
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: updater-*-${{ env.TAG }}
           merge-multiple: true
           path: build/release/${{ env.TAG }}
       - name: Publish

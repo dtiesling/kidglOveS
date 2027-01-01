@@ -98,6 +98,34 @@ Wait half a minute, and try the next one if it stays dark. The handheld remember
 R36S-V21 are on the circuit board inside. There is no need to open the handheld for that, trying is quicker. You can also
 write the number, 1 to 8 in the order of this list, into `screen.txt` on the drive called KGBOOT.
 
+## Update
+
+From the next version on, a card that has kidglOveS doesn't have to be written again. Games, saves and settings stay.
+
+1. **Download the updater** from [Releases](../../releases): `kidgloves-updater-mac-vX.Y.Z.zip` or `kidgloves-updater-windows-vX.Y.Z.exe`.
+   The new version for every handheld is inside.
+2. **Open it.** It is not signed with a paid certificate, so your computer warns you the first time:
+   - **Mac:** open the zip and double-click **kidglOveS Updater**. Dismiss the warning, then go to System Settings > Privacy & Security,
+     scroll down and choose **Open Anyway**.
+   - **Windows:** double-click the file, then choose **More info** and **Run anyway**.
+3. **Connect the handheld**, in one of two ways:
+   - **By USB, with the card left in:** hold START + SELECT, choose **Update by USB** and plug in a cable that carries data, not
+     just power. This needs a card that already has the next version, and has not been tried on a real handheld yet.
+   - **In a card reader:** turn the handheld off and put the card in the computer. This works for v0.1.1 too.
+4. **Choose Update** when it has found your handheld.
+5. **Eject** KGBOOT, and KIDGLOVES if it is there. Turn the handheld off and on again to start the new version.
+
+If it is interrupted, update again. The updater can't change the bootloader: if a version needs a new one, its release notes
+say so, and the card has to be written as a whole.
+
+<details><summary>On Linux, or without the app</summary>
+
+Download the image for your handheld and `update_card.py`. With Python 3.8 or newer:
+
+    python3 update_card.py kidgloves-rg35xxpro-vX.Y.Z.img.gz
+
+</details>
+
 ## Add games
 
 1. Hold START + SELECT and choose **Turn off**, then put the card in your computer.
@@ -155,7 +183,7 @@ included except 2048.
   What the game saved by itself is kept, except the best score in 2048.
 - **If the power is cut mid-game,** at most about half a minute of play is lost.
 - **Daylight saving:** change the clock by hand.
-- **On an R36S:** the button marked FN is MENU. Copying games by USB may not work; a card reader does.
+- **On an R36S:** the button marked FN is MENU. Copying games and updating by USB may not work; a card reader does.
 - **Not supported yet:** HDMI output.
 - **Something wrong?** [Open an issue](../../issues) and describe what you saw. The files in the
   `Logs` folder help; they hold hardware details and the names of your games.

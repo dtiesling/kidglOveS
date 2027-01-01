@@ -102,6 +102,20 @@ def r36s_card():
     for n in range(1, 9): assert f"setenv picked {n};" in script
     assert boot_partition("mtype", "::screen.txt") == "screen=1\n"
 
+def update_card():
+    """tools/updater/update_card.py, with a folder that looks like the KGBOOT drive of a card with an older version"""
+    with open(IMAGE, "rb") as f: start = int.from_bytes(f.read(512)[454:458], "little") * 512
+    new, card = WORK / "new", WORK / "KGBOOT"
+    for d in new, card:
+        d.mkdir(); subprocess.check_call(["mcopy", "-s", "-i", f"{IMAGE}@@{start}", "::*", str(d)])
+    for f in card.rglob("*"):
+        if f.is_file(): f.write_bytes(b"old")
+    (card / "my notes.txt").write_text("mine")
+    subprocess.check_call([sys.executable, str(HERE.parent / "tools/updater/update_card.py"), str(IMAGE), str(card)], stdout=subprocess.DEVNULL)
+    want = {f.relative_to(new): f.read_bytes() for f in new.rglob("*") if f.is_file()} | {Path("my notes.txt"): b"mine"}
+    if R36S: want[Path("screen.txt")] = b"old"              # the screen that was picked stays
+    assert {f.relative_to(card): f.read_bytes() for f in card.rglob("*") if f.is_file()} == want
+
 def turn_off(vm):
     vm.key("ret", "shift_r", ms=2500, wait=1)
     for _ in range(4): vm.key("x")
@@ -115,6 +129,8 @@ try:
     if R36S:
         r36s_card()
         print("ok    bootloader, boot script and all screens are on the card")
+    update_card()
+    print("ok    update_card.py replaces an older system")
     vm = VM("first")
     vm.until("the games", 40, 150, TILE_2048, 90, "shelf")
     print(f"ok    first start: straight to the games after {time.time() - t0:.0f} s")
@@ -179,15 +195,17 @@ try:
     # This machine has no port a computer could be plugged into: it has to say so, and the card has to stay ours.
     vm.key("ret", "shift_r", ms=2500, wait=8)               # QEMU takes that long over two keys, and the rest queues up
     for _ in range(4): vm.key("x")
-    for _ in range(8): vm.key("down")
+    for _ in range(9): vm.key("down")
     vm.key("x", wait=2); vm.shot("usb")
+    vm.key("z", wait=1); vm.key("down")
+    vm.key("x", wait=2); vm.shot("update")                  # the same for an update
     vm.key("z", wait=1); vm.key("esc", wait=2)
     vm.key("x"); vm.until("green game after trying USB", 320, 240, (0, 255, 0), 15, "zebra-again")
     vm.key("esc", wait=2)
     turn_off(vm)
     assert "second card: /dev/" in mtools("mtype", "::Logs/boot.txt")
     assert "ROMS~GBC~Zebra Hop.gbc.state" in mtools("mdir", "-/", "-b", "::"), "the save is not on the first card"
-    assert "USB: this port can't do it" in mtools("mtype", "::Logs/launcher.txt")
+    assert mtools("mtype", "::Logs/launcher.txt").count("USB: this port can't do it") == 2
     print("ok    second card: its games play, saves are on the first")
 finally:
     if os.environ.get("KG_KEEP"): shutil.copy(CARD, os.environ["KG_KEEP"])

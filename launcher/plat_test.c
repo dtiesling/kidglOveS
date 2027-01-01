@@ -59,11 +59,11 @@ void plat_audio_close(void) {}
 int plat_battery(bool *c) { *c = t->charging; return t->battery; }
 
 /* The computer puts KG_USB_FROM where KG_USB_TO says, by the time we get the card back. */
-ShareStart plat_share_start(void)
+ShareStart plat_share_start(bool system)
 {
-    if (t->usb < 0) return SHARE_NO_CARD;
+    if (t->usb < 0 && !system) return SHARE_NO_CARD;
     t->shared = true;
-    printf("usb: shared\n");
+    printf(system ? "usb: system shared\n" : "usb: shared\n");
     return SHARE_OK;
 }
 Share plat_share_state(void) { return t->usb; }

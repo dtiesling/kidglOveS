@@ -10,7 +10,8 @@ A release is always what is on `origin/main`, never the working tree. Your part 
 release notes; the user's part is merging it. GitHub Actions does the rest:
 
 1. `.github/workflows/tag.yml` sees the new notes on `main` and tags `main` with their version.
-2. `.github/workflows/release.yml` builds an image for each handheld from the tag, tests them in QEMU and publishes them.
+2. `.github/workflows/release.yml` builds an image for each handheld from the tag, tests them in QEMU, makes the updaters for a Mac and Windows
+   with these images inside, and publishes it all.
 
 So this works from anywhere, also from a Claude Code cloud session, which may push branches but not tags. Don't
 push a tag or create a release yourself. Where `gh run` and `gh pr` are refused, use `gh api`.
@@ -52,6 +53,10 @@ End with:
 
 - How to install: write `kidgloves-rg35xxpro-vX.Y.Z.img.gz`, or `kidgloves-r36s-vX.Y.Z.img.gz` for the R36S, to a spare microSD card, which **erases the
   card**, with a link to `docs/first-test.md` at the tag.
+- How to update: the updaters for a Mac and Windows, which are published with the images, keep games and saves. Link to the README's
+  "Update" section at the tag. They do not replace the bootloader. If the new system doesn't start with the one of an earlier
+  version (look for changes to `uboot.config`, the `uboot` patches, `r36s-bootloader` or `genimage.cfg`), say that those cards
+  have to be written as a whole, which erases them.
 - Any warning in the README's status section that still applies.
 - That Snes9x, Genesis Plus GX and PicoDrive are included and may not be used commercially, so the image
   may be shared for free but not sold.

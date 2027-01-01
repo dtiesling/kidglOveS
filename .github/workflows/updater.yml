@@ -1,0 +1,91 @@
+# Makes the updaters for a Mac and Windows and tries them on a card. For a pull request that changes them, with the
+# images of the latest release, and nothing is published. release.yml uses this too, with the images it has just built.
+name: Updater
+
+on:
+  pull_request:
+    paths: [tools/updater/**, tests/updater.py, .github/workflows/updater.yml]
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  app:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { for: mac, runner: macos-15 }
+          - { for: windows, runner: windows-2025 }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    env:
+      KG_VERSION: ${{ inputs.version || 'v0.0.0-trial' }}
+      KG_IMAGES: images
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Get the images of this version
+        if: inputs.version
+        uses: actions/download-artifact@v7
+        with:
+          pattern: kidgloves-*-${{ inputs.version }}
+          merge-multiple: true
+          path: images
+      - name: Or else those of the latest release
+        if: ${{ !inputs.version }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download --repo "$GITHUB_REPOSITORY" --pattern 'kidgloves-*.img.gz' --dir images
+      # The one from python.org works on both kinds of Mac, and so does what is made with it.
+      - name: Install Python for a Mac
+        if: matrix.for == 'mac'
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/python.pkg" https://www.python.org/ftp/python/3.13.11/python-3.13.11-macos11.pkg
+          echo "23fc42230cfe139346516402e395af381ed093032a43a1231c43bca864f006bd  $RUNNER_TEMP/python.pkg" | shasum -a 256 -c
+          sudo installer -pkg "$RUNNER_TEMP/python.pkg" -target /
+          /Library/Frameworks/Python.framework/Versions/3.13/bin/python3 -m venv "$RUNNER_TEMP/venv"
+          echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
+      - name: Install Python for Windows
+        if: matrix.for == 'windows'
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - run: python -m pip install pyinstaller==6.22.3 pillow==13.0.0
+      - name: Make the app
+        run: |
+          python -m PyInstaller --noconfirm tools/updater/updater.spec
+          mkdir out
+          if [ ${{ matrix.for }} = mac ]; then
+            lipo -archs "dist/kidglOveS Updater.app/Contents/MacOS/kidglOveS Updater"
+            codesign --verify --deep --strict "dist/kidglOveS Updater.app"
+            ditto -c -k --keepParent "dist/kidglOveS Updater.app" "out/kidgloves-updater-mac-$KG_VERSION.zip"
+          else
+            cp "dist/kidglOveS Updater.exe" "out/kidgloves-updater-windows-$KG_VERSION.exe"
+          fi
+          ls -lh out
+      - name: Try it on a card
+        run: python tests/updater.py out/* images shots
+      - name: Keep the pictures
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: pictures-updater-${{ matrix.for }}
+          path: shots
+          if-no-files-found: ignore
+          overwrite: true
+      - uses: actions/upload-artifact@v6
+        with:
+          name: updater-${{ matrix.for }}-${{ env.KG_VERSION }}
+          path: out
+          if-no-files-found: error
+          overwrite: true
