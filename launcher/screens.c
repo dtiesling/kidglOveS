@@ -12,18 +12,21 @@
 /* ---- bits and pieces ---- */
 const Theme *theme(void)
 {
-    static const Theme kids = { C_INK, C_SOFT, C_WHITE, C_LINE, C_MITTEN, C_INK };
-    static const Theme grown = { 0x2f3b46, 0x59616a, 0xf8f5ef, 0xe3ddd3, 0x4d736e, 0x4a4036 };
+    static const Theme kids = { C_INK, C_SOFT, C_WHITE, C_LINE, C_MITTEN, C_INK, C_INK, C_SOFT };
+    static const Theme grown = { 0x27303d, 0x5b6470, 0xf8f6f1, 0xe3e1dc, 0x8f5d3f, 0x141a24, C_WHITE, 0xf0f3f7 };
     return gloves_off ? &grown : &kids;
 }
 
 void screen_backdrop(void)
 {
-    if (gloves_off) brand_tweed(); else brand_backdrop(false);
+    if (gloves_off) brand_suit(); else brand_backdrop(false);
 }
+
+int screen_round(int r) { return gloves_off ? r / 3 : r; }
 
 void screen_card(int x, int y, int w, int h, int r)
 {
+    r = screen_round(r);
     ui_shadow(x, y + 4, w, h, r, 12, theme()->shadow, 60);
     ui_box(x, y, w, h, r, theme()->panel, 255);
 }
@@ -33,8 +36,8 @@ void screen_volume(int percent)
     screen_card(180, 12, 280, 44, 22);
     ui_box(200, 29, 7, 10, 2, theme()->ink, 255);                  /* a loudspeaker */
     for (int i = 0; i < 9; i++) ui_box(206 + i, 29 - i * 7 / 8, 1, 10 + i * 7 / 8 * 2, 0, theme()->ink, 255);
-    ui_box(228, 28, 212, 12, 6, theme()->line, 255);
-    if (percent) ui_box(228, 28, 12 + 200 * percent / 100, 12, 6, theme()->accent, 255);
+    ui_box(228, 28, 212, 12, screen_round(6), theme()->line, 255);
+    if (percent) ui_box(228, 28, 12 + 200 * percent / 100, 12, screen_round(6), theme()->accent, 255);
 }
 
 void screen_battery(int x, int y, int percent, bool charging)
@@ -42,11 +45,11 @@ void screen_battery(int x, int y, int percent, bool charging)
     if (percent < 0) return;
     Px c = percent <= BATTERY_LOW && !charging ? C_RED : C_GREEN;
     screen_card(x - 9, y - 8, 66, 40, 20);
-    ui_box(x, y, 44, 24, 7, theme()->ink, 255);
+    ui_box(x, y, 44, 24, gloves_off ? 4 : 7, theme()->ink, 255);
     ui_box(x + 44, y + 7, 4, 10, 2, theme()->ink, 255);
-    ui_box(x + 3, y + 3, 38, 18, 5, theme()->panel, 255);
+    ui_box(x + 3, y + 3, 38, 18, gloves_off ? 2 : 5, theme()->panel, 255);
     int w = 32 * percent / 100;
-    ui_box(x + 6, y + 6, w < 4 ? 4 : w, 12, 3, c, 255);
+    ui_box(x + 6, y + 6, w < 4 ? 4 : w, 12, gloves_off ? 1 : 3, c, 255);
     if (!charging) return;
     static const signed char bolt[16][2] = {               /* from, to: a flash of lightning, row by row */
         {3,6}, {2,6}, {2,5}, {1,5}, {1,4}, {0,4}, {0,9}, {0,9}, {1,9}, {4,8}, {4,7}, {4,7}, {3,6}, {3,5}, {3,4}, {2,3} };
@@ -57,9 +60,9 @@ int screen_button(int x, int y, const char *letter, const char *what)
 {
     int w = ui_text_width(letter, 19) + 16;
     if (w < 26) w = 26;
-    ui_box(x, y, w, 26, 13, theme()->ink, 255);
+    ui_box(x, y, w, 26, screen_round(13), theme()->ink, 255);
     ui_text(x + w / 2, y + 3, letter, 19, theme()->panel, 0, 0);
-    ui_text(x + w + 8, y + 1, what, 21, theme()->soft, -1, 0);
+    ui_text(x + w + 8, y + 1, what, 21, theme()->on_soft, -1, 0);
     return x + w + 8 + ui_text_width(what, 21) + 26;
 }
 
@@ -67,9 +70,9 @@ int screen_button(int x, int y, const char *letter, const char *what)
 void screen_heading(const char *title, const char *note)
 {
     screen_backdrop();
-    ui_text(28, 10, title, 32, theme()->ink, -1, 430);
-    if (note) ui_text(28, 47, note, 21, theme()->soft, -1, 584);
-    if (gloves_off) ui_text(W - 28, 16, "Gloves Off", 22, theme()->soft, 1, 0);
+    ui_text(28, 10, title, 32, theme()->on, -1, 430);
+    if (note) ui_text(28, 47, note, 21, theme()->on_soft, -1, 584);
+    if (gloves_off) ui_text(W - 28, 16, "Gloves Off", 22, theme()->on_soft, 1, 0);
     else brand_name(W - 28, 13, 27, 1, false);
 }
 
@@ -77,8 +80,8 @@ void screen_message(const char *big, const char *small, Mood mood)
 {
     screen_backdrop();
     if (gloves_off) {                      /* no faces for grown-ups */
-        ui_text(W / 2, 180, big, 36, theme()->ink, 0, 600);
-        if (small) ui_text_wrap(W / 2, 234, small, 22, theme()->soft, 0, 560);
+        ui_text(W / 2, 180, big, 36, theme()->on, 0, 600);
+        if (small) ui_text_wrap(W / 2, 234, small, 22, theme()->on_soft, 0, 560);
         return;
     }
     brand_mitten(W / 2 + 5, 160, 190, mood == SAD ? -0.08f : 0.14f, mood);
@@ -249,7 +252,7 @@ void screen_panel(int y, int n, int step)
 /* The left half of a row: made smaller, then put on two lines, to stay within room */
 static void row_name(int y, bool on, const char *left, int room)
 {
-    if (on) ui_box(26, y - 1, W - 52, 36, 14, theme()->accent, 255);
+    if (on) ui_box(26, y - 1, W - 52, 36, screen_round(14), theme()->accent, 255);
     int size = 25;
     while (size > 18 && ui_text_width(left, size) > room) size--;
     if (size > 18) ui_text(42, y + 4 + (25 - size) / 2, left, size, on ? C_WHITE : theme()->ink, -1, 0);
@@ -403,11 +406,11 @@ void type_name(Find *f, int *list)
             int x = 28 + i % COLS * 59, y = 150 + i / COLS * 56;
             char one[2] = { i < SPACE ? letters[i] : 0, 0 };
             const char *word = i == SPACE ? "Space" : i == DEL ? "Del" : i == DONE ? "Done" : i == CLEAR ? "Clear" : NULL;
-            ui_shadow(x, y + 3, 53, 48, 14, 8, theme()->shadow, 55);
-            ui_box(x, y, 53, 48, 14, i == at ? theme()->accent : theme()->panel, 255);
+            ui_shadow(x, y + 3, 53, 48, screen_round(14), 8, theme()->shadow, 55);
+            ui_box(x, y, 53, 48, screen_round(14), i == at ? theme()->accent : theme()->panel, 255);
             ui_text(x + 26, y + (word ? 13 : 7), word ? word : one, word ? 18 : 28, i == at ? C_WHITE : word ? theme()->soft : theme()->ink, 0, 0);
         }
-        for (int i = 0; i < n && i < 2; i++) ui_text(W / 2, 378 + i * 28, games[list[i]].name, 22, theme()->soft, 0, 560);
+        for (int i = 0; i < n && i < 2; i++) ui_text(W / 2, 378 + i * 28, games[list[i]].name, 22, theme()->on_soft, 0, 560);
         screen_button(screen_button(screen_button(28, 444, "A", "Type"), 444, "B", len ? "Delete" : "Back"), 444, "START", "Done");
         plat_present(true);
         plat_sleep(5);
@@ -488,7 +491,7 @@ static void games_screen(void)
         find_note(&find, n, note);
         screen_heading("Games on the shelf", note);
         if (n) screen_panel(84, n < LIST_ROWS ? n : LIST_ROWS, 43);
-        else ui_text(W / 2, 220, "No games like that", 34, theme()->ink, 0, 0);
+        else ui_text(W / 2, 220, "No games like that", 34, theme()->on, 0, 0);
         for (int i = top; i < n && i < top + LIST_ROWS; i++) {
             const Game *g = &games[list[i]];
             int y = 84 + 3 + (i - top) * 43;
@@ -626,6 +629,7 @@ ParentEnd parent_menu(void)
         plat_sleep(5);
         unsigned k = plat_poll();
         if (k) quit_at = plat_ms() + 120000;
+        else if (at == GLOVES) brand_glove_prepare();         /* so that it starts at once */
         if (k & K_UP) at = (at + COUNT - 1) % COUNT;
         if (k & K_DOWN) at = (at + 1) % COUNT;
         int d = (k & K_RIGHT ? 1 : 0) - (k & K_LEFT ? 1 : 0);

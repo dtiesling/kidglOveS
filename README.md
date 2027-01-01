@@ -28,7 +28,7 @@ original card back brings the original system back.
 |:---:|:---:|
 | <img src="docs/images/shelf.png" width="400" alt="The shelf: large game tiles in rows of three, with a mitten peeking over the chosen one"><br>**The shelf.** All games in one place, last played first. | <img src="docs/images/game.png" width="400" alt="The game 2048 being played"><br>**Playing.** 2048 is included. MENU saves and goes back. |
 | <img src="docs/images/bedtime.png" width="400" alt="A sleeping mitten under a moon with the words Time for bed!"><br>**Bedtime.** Games are saved before time is up. | <img src="docs/images/grown-ups.png" width="400" alt="The grown-ups' menu with play time, bedtime, volume and other settings"><br>**For grown-ups.** Hidden behind two buttons and a PIN. |
-| <img src="docs/images/gloves-off.png" width="400" alt="Gloves off: a quiet, linen-coloured screen with a list of all games, tabs for each console, and details of the chosen game"><br>**Gloves off.** Every game in one quiet list, for when the kids are asleep. | |
+| <img src="docs/images/gloves-off.png" width="400" alt="Gloves off: a slate blue screen like suit cloth, with a list of all games, tabs for each console, and details of the chosen game"><br>**Gloves off.** Every game in one quiet list, for when the kids are asleep. | |
 
 <sub>Pictures come from the real interface, running on a computer. Apart from 2048, the games on the shelf are made-up examples.</sub>
 

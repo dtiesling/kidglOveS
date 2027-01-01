@@ -2,6 +2,6 @@
 #ifndef OFF_H
 #define OFF_H
 #include <stdbool.h>
-/* Call gloves_take(true) before, and gloves_take(false) after. True: power off. */
+/* Starts from what is in fb[], with the glove coming off. Call gloves_take(true) before, and gloves_take(false) after. True: power off. */
 bool off_run(void);
 #endif

@@ -32,6 +32,7 @@ static inline void put(int x, int y, Px c, int a)
 }
 
 void ui_put(int x, int y, Px c, int a) { put(x, y, c, a); }
+void ui_blend(Px *p, Px c, int a) { *p = mix(*p, c, a); }
 
 bool ui_init(const char *path)
 {

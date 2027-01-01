@@ -1,4 +1,5 @@
 #include "off.h"
+#include "brand.h"
 #include "game.h"
 #include "plat.h"
 #include "screens.h"
@@ -67,13 +68,13 @@ static void draw_tabs(void)
         if (w > end - x) break;
         first = i;
     }
-    ui_text(20, 55, "L1", 19, c->soft, -1, 0);
-    ui_text(W - 20, 55, "R1", 19, c->soft, 1, 0);
+    ui_text(20, 55, "L1", 19, c->on_soft, -1, 0);
+    ui_text(W - 20, 55, "R1", 19, c->on_soft, 1, 0);
     for (int i = first; i < ntabs; i++) {
         int w = ui_text_width(tab_name(i), 19) + 20;
         if (x + w > end) break;
-        if (i == tab) ui_box(x, 51, w, 28, 6, c->accent, 255);
-        ui_text(x + 10, 55, tab_name(i), 19, i == tab ? C_WHITE : c->soft, -1, 0);
+        if (i == tab) ui_box(x, 51, w, 28, 3, c->accent, 255);
+        ui_text(x + 10, 55, tab_name(i), 19, i == tab ? C_WHITE : c->on_soft, -1, 0);
         x += w + 6;
     }
 }
@@ -82,9 +83,9 @@ static void draw_details(const Game *g)
 {
     const Theme *c = theme();
     int y = LIST_Y;
-    screen_card(PIC_X - 7, y - 7, PIC_W + 14, ROWS * ROW_H + 14, 12);
-    ui_box(PIC_X, y, PIC_W, PIC_H, 6, c->line, 255);
-    if (pic.game == list[at] && pic.im.px) ui_image(&pic.im, PIC_X, y, PIC_W, PIC_H, 6);
+    screen_card(PIC_X - 7, y - 7, PIC_W + 14, ROWS * ROW_H + 14, 15);
+    ui_box(PIC_X, y, PIC_W, PIC_H, 2, c->line, 255);
+    if (pic.game == list[at] && pic.im.px) ui_image(&pic.im, PIC_X, y, PIC_W, PIC_H, 2);
     else ui_text(PIC_X + PIC_W / 2, y + 50, *g->sys->mark ? g->sys->mark : g->name, 40, c->soft, 0, PIC_W - 20);
     y += PIC_H + 12;
     ui_text_wrap(PIC_X, y, g->name, 23, c->ink, -1, PIC_W);
@@ -103,18 +104,19 @@ static void draw(void)
     Now now;
     plat_now(&now);
     screen_backdrop();
-    ui_text(20, 11, "Gloves Off", 26, c->ink, -1, 0);
+    brand_hand(38, 29, 42, c->on);
+    ui_text(60, 11, "Gloves Off", 26, c->on, -1, 0);
     if (find.name[0]) snprintf(s, sizeof s, "\"%s\": %d", find.name, n);
     else snprintf(s, sizeof s, "%d game%s", n, n == 1 ? "" : "s");
-    ui_text(160, 16, s, 20, c->soft, -1, 290);
+    ui_text(198, 16, s, 20, c->on_soft, -1, 250);
     screen_battery(W - 66, 14, batt, charging);
-    if (now.valid) { clock_text(now.minute, s); ui_text(W - 88, 16, s, 20, c->soft, 1, 0); }
+    if (now.valid) { clock_text(now.minute, s); ui_text(W - 88, 16, s, 20, c->on_soft, 1, 0); }
     draw_tabs();
-    if (n) screen_card(13, LIST_Y - 7, LIST_W + 14 + (n > ROWS ? 6 : 0), ROWS * ROW_H + 14, 12);
+    if (n) screen_card(13, LIST_Y - 7, LIST_W + 14 + (n > ROWS ? 6 : 0), ROWS * ROW_H + 14, 15);
     for (int i = top; i < n && i < top + ROWS; i++) {
         const Game *g = &games[list[i]];
         int y = LIST_Y + (i - top) * ROW_H, room = LIST_W - 20;
-        if (i == at) ui_box(20, y, LIST_W, ROW_H, 6, c->accent, 255);
+        if (i == at) ui_box(20, y, LIST_W, ROW_H, 3, c->accent, 255);
         if (tab < CONSOLES) {              /* otherwise they are all the same */
             ui_text(20 + LIST_W - 10, y + 6, g->sys->mark, 16, i == at ? C_WHITE : c->soft, 1, 0);
             room -= 66;
@@ -126,7 +128,7 @@ static void draw(void)
         ui_box(404, LIST_Y + (all - h) * top / (n - ROWS), 4, h, 2, c->soft, 255);
     }
     if (n) draw_details(&games[list[at]]);
-    else ui_text(W / 2, 220, tab == RECENTLY ? "Nothing played yet" : "No games like that", 26, c->soft, 0, 0);
+    else ui_text(W / 2, 220, tab == RECENTLY ? "Nothing played yet" : "No games like that", 26, c->on_soft, 0, 0);
     int x = 20;
     if (n) x = screen_button(x, 447, "A", "Play");
     x = screen_button(x, 447, "Y", "Search");
@@ -292,6 +294,11 @@ bool off_run(void)
     tabs_build();
     tab_go(RECENTLY);
     if (!n) tab_go(ALL);
+    static Px before[W * H], after[W * H];             /* what is on screen now, and the list */
+    memcpy(before, fb, sizeof fb);
+    draw();
+    memcpy(after, fb, sizeof fb);
+    brand_glove_off(before, after);
     bool power_off = run();
     pic_drop();
     free(list);

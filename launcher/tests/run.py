@@ -316,7 +316,7 @@ def bedtime():
     assert c.pixel("refused.ppm", 320, 440) == c.pixel("bed.ppm", 320, 440) or near(c.pixel("refused.ppm", 10, 470), c.pixel("bed.ppm", 10, 470), 3)
     return c
 
-GLOVES_OFF = PARENT + "press UP\npress UP\npress A\nwait 15\n"       # the last but one in the menu
+GLOVES_OFF = PARENT + "press UP\npress UP\npress A\nwait 70\n"       # the last but one in the menu, and the glove coming off
 
 def gloves_off():
     """A grown-up gets every game, no limits and saves of their own. The kids' things stay as they were."""
@@ -332,8 +332,7 @@ def gloves_off():
     at = "press DOWN\n" * sorted(SHELF, key=lambda s: "The Ocean" if s == "Ocean, The.sfc" else s).index(n)
     c.run("wait 5\nshot kids.ppm\n" + GLOVES_OFF + "shot list.ppm\n" + at + "wait 20\nshot chosen.ppm\npress VOLUP\npress A\nwait 2500\nshot game.ppm\npress MENU\nwait 20\nshot after.ppm\n"
           "press L1\nwait 20\nshot recent.ppm\npress START\nwait 3\nshot options.ppm\npress A\nwait 20\nshot back.ppm\npress A\nwait 30\nshot refused.ppm")
-    r, _, b = c.pixel("list.ppm", 5, 470)
-    assert r > b, "not the grown-ups' screen"
+    assert 60 < min(c.pixel("list.ppm", 5, 470)) and max(c.pixel("list.ppm", 5, 470)) < 190, "not the grown-ups' screen"
     assert (own / "recent.txt").read_text().splitlines() == [n], c.log
     assert not same(), f"the kids' saves changed: {same()}"
     used = lambda d: dict(zip(*[iter((d / "state.txt").read_text().split())] * 2))
@@ -353,6 +352,20 @@ def gloves_off():
         # starting over forgets only the grown-up's
         c.run(GLOVES_OFF + "press START\npress DOWN\npress DOWN\npress A\nwait 3\nshot over.ppm\npress A\npress A\npress B\npress B\nwait 5")
         assert not (own / f"{n}.state").exists() and not same(), same()
+    return c
+
+def glove_comes_off():
+    """The mitten is pulled off in less than a second, and a button skips it."""
+    c = Card("glove", roms=False)
+    menu = PARENT + "press UP\npress UP\nshot menu.ppm\npress A\n"
+    c.run(menu + "wait 12\nshot up.ppm\nwait 14\nshot off.ppm\nwait 8\nshot bare.ppm\nwait 30\nshot list.ppm\nwait 60\nshot later.ppm")
+    assert near(c.pixel("up.ppm", 320, 170), (0xef, 0x53, 0x50)) and c.pixel("up.ppm", 5, 470) == c.pixel("menu.ppm", 5, 470), "no mitten over the menu"
+    assert near(c.pixel("bare.ppm", 320, 290), (0xf6, 0xe9, 0xdc)), f"no hand: {c.pixel('bare.ppm', 320, 290)}"
+    assert (c.dir / "list.ppm").read_bytes() == (c.dir / "later.ppm").read_bytes(), "still moving"
+    n, ms = (int(c.log.split("glove off: ")[1].split()[i]) for i in (0, 3))
+    assert n > 20 and ms <= 1000, (n, ms)
+    c.run(menu + "wait 5\npress B\nwait 12\nshot skipped.ppm")
+    assert (c.dir / "skipped.ppm").read_bytes() == (c.dir / "list.ppm").read_bytes(), "a button does not skip it"
     return c
 
 def gloves_off_find():
@@ -695,7 +708,7 @@ GAMES = {"Colour Hop.gbc": (0, 255, 0), "Forest Walk (Demo).gb": None, "Ice Slid
 CORE = {"gb": "gambatte", "gbc": "gambatte", "zip": "gambatte", "nes": "fceumm", "gba": "mgba", "sfc": "snes9x"}
 
 def main():
-    tests = [first_run, hello, kept_covers, saves_and_resume, start_over, pulled_battery, daily_limit, bedtime, gloves_off, gloves_off_find, wrong_pin, parent_settings, all_games, find_games, pictures, console_marks, photos, photo_of_title, any_folder, second_card, long_names, broken_games, which_console, missing_bios, own_saves,
+    tests = [first_run, hello, kept_covers, saves_and_resume, start_over, pulled_battery, daily_limit, bedtime, gloves_off, glove_comes_off, gloves_off_find, wrong_pin, parent_settings, all_games, find_games, pictures, console_marks, photos, photo_of_title, any_folder, second_card, long_names, broken_games, which_console, missing_bios, own_saves,
              crash_on_resume, interrupted_save, nap_and_power, battery_on_shelf, empty_battery]
     skipped = []
     for n, col in GAMES.items():

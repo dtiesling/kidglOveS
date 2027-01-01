@@ -16,11 +16,13 @@
 #define C_RED 0xd8343c
 #define C_GREEN 0x2fae74
 
-/* Colours of whoever's turn it is: the kids' as above, or linen, slate and sage with gloves off */
-typedef struct { Px ink, soft, panel, line, accent, shadow; } Theme;
+/* Colours of whoever's turn it is: the kids' as above, or a slate blue suit with cognac leather with gloves off.
+ * on, on_soft: text straight on the background */
+typedef struct { Px ink, soft, panel, line, accent, shadow, on, on_soft; } Theme;
 const Theme *theme(void);
 
 void screen_backdrop(void);
+int  screen_round(int r);                  /* corners are for kids: a third of that with gloves off */
 void screen_card(int x, int y, int w, int h, int r);
 void screen_volume(int percent);                 /* small bar at the top */
 #define NAP_AFTER 180000                   /* ms without a button on the shelf */
