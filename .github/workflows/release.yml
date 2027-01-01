@@ -23,6 +23,10 @@ jobs:
   build:
     runs-on: ubuntu-24.04
     timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        board: [rg35xxpro, r36s]
     permissions:
       contents: read
     steps:
@@ -48,37 +52,37 @@ jobs:
             python3 qemu-system-arm qemu-system-data rsync unzip wget xz-utils
       - name: Name what the system is made of
         id: system
-        run: echo "key=$ImageOS-$(.claude/skills/release/release.sh key "$TAG")" >> "$GITHUB_OUTPUT"
+        run: echo "key=$ImageOS-$(.claude/skills/release/release.sh key "$TAG" "${{ matrix.board }}")" >> "$GITHUB_OUTPUT"
       - name: Get the finished system, if it was built before
         id: finished
         uses: actions/cache/restore@v5
         with:
-          path: build/release/output
+          path: build/release/output-${{ matrix.board }}
           key: system-${{ steps.system.outputs.key }}
       - name: Or else what was compiled for the last one
         if: steps.finished.outputs.cache-hit != 'true'
         uses: actions/cache/restore@v5
         with:
           path: build/ccache
-          key: ccache-${{ steps.system.outputs.key }}
-          restore-keys: ccache-
+          key: ccache-${{ runner.os }}-${{ matrix.board }}-${{ steps.system.outputs.key }}
+          restore-keys: ccache-${{ runner.os }}-${{ matrix.board }}-
       - name: Build and test
         env:
           KG_SHOTS: ${{ runner.temp }}/qemu
         run: |
           mkdir -p "$KG_SHOTS"
-          .claude/skills/release/release.sh build "$TAG"
+          .claude/skills/release/release.sh build "$TAG" "${{ matrix.board }}"
       - name: Keep the pictures and logs from QEMU
         if: always()
         uses: actions/upload-artifact@v6
         with:
-          name: qemu
+          name: qemu-${{ matrix.board }}
           path: ${{ runner.temp }}/qemu
           if-no-files-found: ignore
           overwrite: true
       - uses: actions/upload-artifact@v6
         with:
-          name: kidgloves-rg35xxpro-${{ env.TAG }}
+          name: kidgloves-${{ matrix.board }}-${{ env.TAG }}
           path: build/release/${{ env.TAG }}
           if-no-files-found: error
           overwrite: true
@@ -88,14 +92,14 @@ jobs:
         if: github.ref == 'refs/heads/main' && steps.finished.outputs.cache-hit != 'true'
         uses: actions/cache/save@v5
         with:
-          path: build/release/output
+          path: build/release/output-${{ matrix.board }}
           key: system-${{ steps.system.outputs.key }}
       - name: Keep what was compiled
         if: github.ref == 'refs/heads/main' && steps.finished.outputs.cache-hit != 'true'
         uses: actions/cache/save@v5
         with:
           path: build/ccache
-          key: ccache-${{ steps.system.outputs.key }}
+          key: ccache-${{ runner.os }}-${{ matrix.board }}-${{ steps.system.outputs.key }}
 
   publish:
     needs: build
@@ -110,7 +114,8 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v7
         with:
-          name: kidgloves-rg35xxpro-${{ env.TAG }}
+          pattern: kidgloves-*-${{ env.TAG }}
+          merge-multiple: true
           path: build/release/${{ env.TAG }}
       - name: Publish
         env:

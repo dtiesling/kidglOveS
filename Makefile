@@ -1,11 +1,13 @@
 # make          build the SD card image (first time: an hour or so)
 # make check    test the launcher on this computer
 # make qemu     test the built image in an emulator
+# For the R36S instead of the RG35XX Pro: make BOARD=r36s, make BOARD=r36s qemu
+BOARD ?= rg35xxpro
 BR_VERSION = 2026.08.3
 BR_SHA256 = f4ca60492fc974baa8dce2208dc456c91ae7e8a86005034ec5d13fdd16f35fa9
 WORK ?= $(CURDIR)/build
 BR = $(WORK)/buildroot-$(BR_VERSION)
-OUT = $(WORK)/output
+OUT = $(WORK)/output$(addprefix -,$(filter-out rg35xxpro,$(BOARD)))
 DL = $(WORK)/dl
 JOBS ?= $(shell nproc)
 export BR2_DL_DIR = $(DL)
@@ -14,11 +16,11 @@ export BR2_CCACHE_DIR = $(WORK)/ccache
 
 image: $(OUT)/.config
 	$(MAKE) -C $(OUT) -j$(JOBS)
-	@ls -lh $(OUT)/images/kidgloves-rg35xxpro.img.gz
+	@ls -lh $(OUT)/images/kidgloves-$(BOARD).img.gz
 
-$(OUT)/.config: os/configs/kidgloves_rg35xxpro_defconfig | $(BR)
+$(OUT)/.config: os/configs/kidgloves_$(BOARD)_defconfig | $(BR)
 	mkdir -p $(OUT) $(DL)
-	$(MAKE) -C $(BR) O=$(OUT) BR2_EXTERNAL=$(CURDIR)/os kidgloves_rg35xxpro_defconfig
+	$(MAKE) -C $(BR) O=$(OUT) BR2_EXTERNAL=$(CURDIR)/os kidgloves_$(BOARD)_defconfig
 
 $(BR):
 	mkdir -p $(WORK)
@@ -35,6 +37,6 @@ check:
 	$(MAKE) -C launcher check
 
 qemu:
-	python3 tests/qemu.py $(OUT)/images
+	python3 tests/qemu.py $(OUT)/images/kidgloves-$(BOARD).img
 
 .PHONY: image launcher check qemu

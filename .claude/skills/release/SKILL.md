@@ -10,7 +10,7 @@ A release is always what is on `origin/main`, never the working tree. Your part 
 release notes; the user's part is merging it. GitHub Actions does the rest:
 
 1. `.github/workflows/tag.yml` sees the new notes on `main` and tags `main` with their version.
-2. `.github/workflows/release.yml` builds the image from the tag, tests it in QEMU and publishes it.
+2. `.github/workflows/release.yml` builds an image for each handheld from the tag, tests them in QEMU and publishes them.
 
 So this works from anywhere, also from a Claude Code cloud session, which may push branches but not tags. Don't
 push a tag or create a release yourself. Where `gh run` and `gh pr` are refused, use `gh api`.
@@ -50,7 +50,7 @@ Write them to `docs/releases/vX.Y.Z.md`, on a new branch from `origin/main`. Say
 plain style of the README, not as a list of commits. For the first release, describe what it is.
 End with:
 
-- How to install: write `kidgloves-rg35xxpro-vX.Y.Z.img.gz` to a spare microSD card, which **erases the
+- How to install: write `kidgloves-rg35xxpro-vX.Y.Z.img.gz`, or `kidgloves-r36s-vX.Y.Z.img.gz` for the R36S, to a spare microSD card, which **erases the
   card**, with a link to `docs/first-test.md` at the tag.
 - Any warning in the README's status section that still applies.
 - That Snes9x, Genesis Plus GX and PicoDrive are included and may not be used commercially, so the image
@@ -72,7 +72,7 @@ After the merge the build takes a few minutes, or about a quarter of an hour if 
     gh api 'repos/{owner}/{repo}/actions/runs?per_page=5' --jq '.workflow_runs[] | {id, name, head_branch, status, conclusion, html_url}'
     gh api repos/{owner}/{repo}/releases/tags/vX.Y.Z --jq '{html_url, prerelease, assets: [.assets[].name]}'
 
-Nothing is published unless the image builds, carries the version and passes the QEMU test. If it fails:
+Nothing is published unless the images for all handhelds build, carry the version and pass the QEMU test. If it fails:
 
 - because of the network or GitHub: have the failed jobs run again. If the tag is there but no Release run, start
   Release by hand on the tag instead of on `main`; that publishes.

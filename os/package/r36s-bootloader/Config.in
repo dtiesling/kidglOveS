@@ -1,0 +1,8 @@
+config BR2_PACKAGE_R36S_BOOTLOADER
+	bool "r36s-bootloader"
+	depends on BR2_TARGET_UBOOT
+	depends on BR2_HOSTARCH = "x86_64"
+	help
+	  Puts U-Boot together with what an RK3326 needs around it: the
+	  loaders and the Trusted Firmware. Rockchip gives these, and the
+	  tools that pack them, away only as programs, for x86-64.
