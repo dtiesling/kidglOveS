@@ -330,10 +330,10 @@ def gloves_off():
     before = {p.name: p.read_bytes() for p in kids.iterdir()}
     same = lambda: {k: v for k, v in before.items() if k != "state.txt" and (kids / k).read_bytes() != v}
     at = "press DOWN\n" * sorted(SHELF, key=lambda s: "The Ocean" if s == "Ocean, The.sfc" else s).index(n)
-    c.run("wait 5\nshot kids.ppm\n" + GLOVES_OFF + "shot list.ppm\n" + at + "wait 20\nshot chosen.ppm\npress VOLUP\npress A\nwait 2500\nshot game.ppm\npress MENU\nwait 20\nshot after.ppm\n"
-          "press L1\nwait 20\nshot recent.ppm\npress START\nwait 3\nshot options.ppm\npress A\nwait 20\nshot back.ppm\npress A\nwait 30\nshot refused.ppm")
+    c.run("wait 5\nshot kids.ppm\n" + GLOVES_OFF + "shot list.ppm\n" + at + "wait 20\nshot chosen.ppm\npress X\npress VOLUP\npress A\nwait 2500\nshot game.ppm\npress MENU\nwait 20\nshot after.ppm\n"
+          "press L1\nwait 20\nshot favorites.ppm\npress START\nwait 3\nshot options.ppm\npress A\nwait 20\nshot back.ppm\npress A\nwait 30\nshot refused.ppm")
     assert 60 < min(c.pixel("list.ppm", 5, 470)) and max(c.pixel("list.ppm", 5, 470)) < 190, "not the grown-ups' screen"
-    assert (own / "recent.txt").read_text().splitlines() == [n], c.log
+    assert (own / "favorites.txt").read_text().splitlines() == [n] and not (own / "recent.txt").exists(), c.log
     assert not same(), f"the kids' saves changed: {same()}"
     used = lambda d: dict(zip(*[iter((d / "state.txt").read_text().split())] * 2))
     assert used(kids)["used"] == "900" and used(kids)["volume"] == "30" and used(own)["volume"] == "70", (used(kids), used(own))
@@ -343,7 +343,7 @@ def gloves_off():
         assert near(c.pixel("game.ppm"), c.pixel("after.ppm", 522, 165), 20), "no picture of where it was left"
         assert (own / f"{n}.state").exists() and (own / f"{n}.srm").exists(), c.log
         first = (own / f"{n}.srm").read_bytes()[0]
-        # switched off in between: the kids come first again, and the grown-up goes on from the recent games
+        # switched off in between: the kids come first again, and the grown-up goes on from the favorites
         c.run("wait 5\nshot start.ppm\n" + GLOVES_OFF + "press A\nwait 200\npress MENU\nwait 5\npress POWER\nwait 20\npress POWER\nwait 5\n"
               "press START\npress UP\npress A\nwait 200\nshot never.ppm")
         assert c.pixel("start.ppm", 5, 470) == c.pixel("kids.ppm", 5, 470), "still gloves off after switching on"
@@ -374,19 +374,38 @@ def gloves_off_find():
     g = c.dir / "Games"; g.mkdir()
     for i in range(30): (g / f"Game {i:02}.nes").write_bytes(b"x")
     for n in ("Pokémon - Red.gb", "Other.gb"): (g / n).write_bytes(b"x")
-    recent = c.dir / "Saves/Gloves off/recent.txt"
-    def started(script):
-        recent.unlink(missing_ok=True)
-        c.run(GLOVES_OFF + script + "press A\nwait 200")
-        return recent.read_text().strip() if recent.exists() else None
-    assert started("") == "builtin/2048", "does not start with all games"
-    assert started("press R1\nwait 20\nshot gb.ppm\n") == "Other.gb", "no Game Boy tab"
-    assert started("press R1\npress R1\npress RIGHT\n") == "Game 12.nes", "right is not a page down"
-    assert started("hold DOWN 500\nwait 20\nshot end.ppm\n") == "Pokémon - Red.gb"
-    assert started("press L1\nwait 20\nshot none.ppm\n") is None, "nothing was played yet"
+    file = c.dir / "Saves/Gloves off/favorites.txt"
+    def chosen(script):                                 # makes it a favorite to find out which one it is
+        file.unlink(missing_ok=True)
+        c.run(GLOVES_OFF + script + "press X\nwait 50")
+        return file.read_text().strip() if file.exists() else None
+    assert chosen("") == "builtin/2048", "does not start with all games"
+    assert chosen("press R1\nwait 20\nshot gb.ppm\n") == "Other.gb", "no Game Boy tab"
+    assert chosen("press R1\npress R1\npress RIGHT\n") == "Game 12.nes", "right is not a page down"
+    assert chosen("hold DOWN 500\nwait 20\nshot end.ppm\n") == "Pokémon - Red.gb"
+    assert chosen("press L1\nwait 20\nshot none.ppm\n") is None, "there are no favorites yet"
     pok = "press LEFT\npress A\npress LEFT\npress A\npress DOWN\npress LEFT\npress A\nwait 2\nshot type.ppm\npress START\nwait 20\n"
-    assert started("press L1\npress Y\n" + pok + "shot found.ppm\n") == "Pokémon - Red.gb"
-    assert started("press Y\n" + pok + "press B\n") == "builtin/2048", "B does not clear the search"
+    assert chosen("press L1\npress Y\n" + pok + "shot found.ppm\n") == "Pokémon - Red.gb"
+    assert chosen("press Y\n" + pok + "press B\n") == "builtin/2048", "B does not clear the search"
+    return c
+
+def favorites():
+    """X makes a game a favorite. They have the first tab, in name order, and stay until X is pressed again."""
+    c = Card("favorites", roms=False, ini="pin=5555\nhide=C.nes\n")
+    g = c.dir / "Games"; g.mkdir()
+    for n in "ABCD": (g / f"{n}.nes").write_bytes(b"x")
+    file = c.dir / "Saves/Gloves off/favorites.txt"
+    now = lambda: file.read_text().splitlines()
+    c.run(GLOVES_OFF + "shot none.ppm\n" + "press DOWN\n" * 3 + "press X\npress UP\npress UP\npress X\nwait 20\nshot stars.ppm\n"
+          "press L1\nwait 20\nshot two.ppm\nwait 50")
+    assert now() == ["C.nes", "A.nes"], c.log           # one of them hidden from the kids
+    with file.open("a") as f: f.write("On the second card.nes\n")
+    c.run(GLOVES_OFF + "wait 20\nshot again.ppm\npress X\nwait 50\nshot one.ppm")      # starts with them, at A
+    assert (c.dir / "again.ppm").read_bytes() == (c.dir / "two.ppm").read_bytes(), "not the favorites first"
+    assert now() == ["C.nes", "On the second card.nes"], now()
+    c.run(GLOVES_OFF + "press X\nwait 20\nshot empty.ppm\npress X\npress A\npress R1\nwait 20\nshot all.ppm\nwait 50")
+    assert now() == ["On the second card.nes"], "forgot one that is not here now"
+    assert (c.dir / "all.ppm").read_bytes() == (c.dir / "none.ppm").read_bytes(), "stars left over"
     return c
 
 def wrong_pin():
@@ -742,7 +761,7 @@ GAMES = {"Colour Hop.gbc": (0, 255, 0), "Forest Walk (Demo).gb": None, "Ice Slid
 CORE = {"gb": "gambatte", "gbc": "gambatte", "zip": "gambatte", "nes": "fceumm", "gba": "mgba", "sfc": "snes9x"}
 
 def main():
-    tests = [first_run, hello, kept_covers, saves_and_resume, start_over, pulled_battery, daily_limit, bedtime, gloves_off, glove_comes_off, gloves_off_find, wrong_pin, parent_settings, all_games, find_games, pictures, console_marks, photos, photo_of_title, any_folder, second_card, usb_copy, long_names, broken_games, which_console, missing_bios, own_saves,
+    tests = [first_run, hello, kept_covers, saves_and_resume, start_over, pulled_battery, daily_limit, bedtime, gloves_off, glove_comes_off, gloves_off_find, favorites, wrong_pin, parent_settings, all_games, find_games, pictures, console_marks, photos, photo_of_title, any_folder, second_card, usb_copy, long_names, broken_games, which_console, missing_bios, own_saves,
              crash_on_resume, interrupted_save, nap_and_power, battery_on_shelf, empty_battery]
     skipped = []
     for n, col in GAMES.items():

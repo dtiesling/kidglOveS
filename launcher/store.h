@@ -52,13 +52,15 @@ void store_init(const char *root, const char *second);      /* e.g. /games, and 
 void settings_save(void);                   /* also saves which games are hidden */
 void state_load(void);
 void state_save(bool background);
-/* Changes between the kids' saves and the grown-ups', with the volume and the games last played that go with them.
+/* Changes between the kids' saves and the grown-ups', with the volume that goes with them, and loads the favorites.
  * The places in games[] change. */
 void gloves_take(bool off);
 void library_scan(void);
-void library_played(const Game *g);         /* move to the front of the shelf. With gloves off, games[] stays in name order */
-#define RECENT 12
-int library_recent(int list[RECENT]);       /* places in games[] of those last played. Returns how many */
+void library_played(const Game *g);         /* move to the front of the kids' shelf. With gloves off, games[] stays in name order */
+/* The grown-ups' favorites, only with gloves off */
+bool favorite(const Game *g);
+void favorite_switch(const Game *g);        /* on or off. Saves it */
+int  favorites_list(int *list);             /* their places in games[]. Returns how many */
 
 /* Path of one of a game's files, e.g. save_path(g, "srm", buf) */
 void save_path(const Game *g, const char *ext, char out[512]);
