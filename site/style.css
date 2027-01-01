@@ -50,7 +50,9 @@ nav a:hover { text-decoration: underline; text-decoration-color: var(--mitten); 
 .film + .wrap { padding-block: 4rem 3rem; }
 .feature p:last-child { margin: 0; }
 .screen { margin: 0; background: #1b2438; padding: .9rem .9rem .6rem; border-radius: 1.6rem; }
-.screen video { display: block; width: 100%; height: auto; aspect-ratio: 4 / 3; border-radius: .8rem; }
+.screen video, .screen img { display: block; width: 100%; height: auto; aspect-ratio: 4 / 3; border-radius: .8rem; }
+.screen:has(img) { padding-bottom: .9rem; }
+.soon { display: inline-block; margin-bottom: .9rem; padding: .2rem .8rem; border-radius: .6rem; background: #ffc83d; color: var(--ink); font-size: 1rem; }
 .pause { display: block; margin: .6rem 0 0 auto; min-height: 2.75rem; padding: 0 1.1rem; border: 0; border-radius: .8rem; background: #35425f; color: #fff; font-size: 1rem; cursor: pointer; }
 .pause[hidden] { display: none; }
 .pause:hover { background: var(--press); }
