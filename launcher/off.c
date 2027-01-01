@@ -103,7 +103,7 @@ static void draw(void)
     Now now;
     plat_now(&now);
     screen_backdrop();
-    ui_text(20, 11, "Gloves off", 26, c->ink, -1, 0);
+    ui_text(20, 11, "Gloves Off", 26, c->ink, -1, 0);
     if (find.name[0]) snprintf(s, sizeof s, "\"%s\": %d", find.name, n);
     else snprintf(s, sizeof s, "%d game%s", n, n == 1 ? "" : "s");
     ui_text(160, 16, s, 20, c->soft, -1, 290);

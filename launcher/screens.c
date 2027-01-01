@@ -69,7 +69,7 @@ void screen_heading(const char *title, const char *note)
     screen_backdrop();
     ui_text(28, 10, title, 32, theme()->ink, -1, 430);
     if (note) ui_text(28, 47, note, 21, theme()->soft, -1, 584);
-    if (gloves_off) ui_text(W - 28, 16, "Gloves off", 22, theme()->soft, 1, 0);
+    if (gloves_off) ui_text(W - 28, 16, "Gloves Off", 22, theme()->soft, 1, 0);
     else brand_name(W - 28, 13, 27, 1, false);
 }
 
