@@ -149,9 +149,18 @@ try:
     for _ in range(3): vm.key("right")                      # the only one never played, so the last
     vm.key("x"); vm.until("green game from the second card", 320, 240, (0, 255, 0), 15, "zebra")
     vm.key("esc", wait=2)
+    # This machine has no port a computer could be plugged into: it has to say so, and the card has to stay ours.
+    vm.key("ret", "shift_r", ms=2500, wait=8)               # QEMU takes that long over two keys, and the rest queues up
+    for _ in range(4): vm.key("x")
+    for _ in range(8): vm.key("down")
+    vm.key("x", wait=2); vm.shot("usb")
+    vm.key("z", wait=1); vm.key("esc", wait=2)
+    vm.key("x"); vm.until("green game after trying USB", 320, 240, (0, 255, 0), 15, "zebra-again")
+    vm.key("esc", wait=2)
     turn_off(vm)
     assert "second card: /dev/" in mtools("mtype", "::Logs/boot.txt")
     assert "ROMS~GBC~Zebra Hop.gbc.state" in mtools("mdir", "-/", "-b", "::"), "the save is not on the first card"
+    assert "USB: this port can't do it" in mtools("mtype", "::Logs/launcher.txt")
     print("ok    second card: its games play, saves are on the first")
 finally:
     if os.environ.get("KG_KEEP"): shutil.copy(CARD, os.environ["KG_KEEP"])

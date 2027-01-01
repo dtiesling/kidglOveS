@@ -10,6 +10,7 @@ sleep 20
 	echo "== sound"; cat /proc/asound/cards
 	echo "== buttons"; grep -E 'Name|Handlers' /proc/bus/input/devices
 	echo "== battery"; grep . /sys/class/power_supply/*/capacity /sys/class/power_supply/*/status
+	echo "== usb"; for u in /sys/class/udc/*; do echo "$u $(cat $u/state)"; done
 	echo "== clocks"; grep . /sys/class/rtc/*/name /sys/class/rtc/*/date /sys/class/rtc/*/time
 	echo "== cpu"; grep . /sys/devices/system/cpu/cpufreq/policy0/scaling_* 2>/dev/null
 	echo "== kernel"; dmesg

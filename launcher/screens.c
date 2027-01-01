@@ -10,62 +10,83 @@
 #define NAP_OFF_AFTER 180000               /* ms of screen-off before powering down */
 
 /* ---- bits and pieces ---- */
-static void card(int x, int y, int w, int h, int r)
+const Theme *theme(void)
 {
-    ui_shadow(x, y + 4, w, h, r, 12, C_INK, 60);
-    ui_box(x, y, w, h, r, C_WHITE, 255);
+    static const Theme kids = { C_INK, C_SOFT, C_WHITE, C_LINE, C_MITTEN, C_INK, C_INK, C_SOFT };
+    static const Theme grown = { 0x27303d, 0x5b6470, 0xf8f6f1, 0xe3e1dc, 0x8f5d3f, 0x141a24, C_WHITE, 0xf0f3f7 };
+    return gloves_off ? &grown : &kids;
+}
+
+void screen_backdrop(void)
+{
+    if (gloves_off) brand_suit(); else brand_backdrop(false);
+}
+
+int screen_round(int r) { return gloves_off ? r / 3 : r; }
+
+void screen_card(int x, int y, int w, int h, int r)
+{
+    r = screen_round(r);
+    ui_shadow(x, y + 4, w, h, r, 12, theme()->shadow, 60);
+    ui_box(x, y, w, h, r, theme()->panel, 255);
 }
 
 void screen_volume(int percent)
 {
-    card(180, 12, 280, 44, 22);
-    ui_box(200, 29, 7, 10, 2, C_INK, 255);                  /* a loudspeaker */
-    for (int i = 0; i < 9; i++) ui_box(206 + i, 29 - i * 7 / 8, 1, 10 + i * 7 / 8 * 2, 0, C_INK, 255);
-    ui_box(228, 28, 212, 12, 6, C_LINE, 255);
-    if (percent) ui_box(228, 28, 12 + 200 * percent / 100, 12, 6, C_MITTEN, 255);
+    screen_card(180, 12, 280, 44, 22);
+    ui_box(200, 29, 7, 10, 2, theme()->ink, 255);                  /* a loudspeaker */
+    for (int i = 0; i < 9; i++) ui_box(206 + i, 29 - i * 7 / 8, 1, 10 + i * 7 / 8 * 2, 0, theme()->ink, 255);
+    ui_box(228, 28, 212, 12, screen_round(6), theme()->line, 255);
+    if (percent) ui_box(228, 28, 12 + 200 * percent / 100, 12, screen_round(6), theme()->accent, 255);
 }
 
 void screen_battery(int x, int y, int percent, bool charging)
 {
     if (percent < 0) return;
     Px c = percent <= BATTERY_LOW && !charging ? C_RED : C_GREEN;
-    card(x - 9, y - 8, 66, 40, 20);
-    ui_box(x, y, 44, 24, 7, C_INK, 255);
-    ui_box(x + 44, y + 7, 4, 10, 2, C_INK, 255);
-    ui_box(x + 3, y + 3, 38, 18, 5, C_WHITE, 255);
+    screen_card(x - 9, y - 8, 66, 40, 20);
+    ui_box(x, y, 44, 24, gloves_off ? 4 : 7, theme()->ink, 255);
+    ui_box(x + 44, y + 7, 4, 10, 2, theme()->ink, 255);
+    ui_box(x + 3, y + 3, 38, 18, gloves_off ? 2 : 5, theme()->panel, 255);
     int w = 32 * percent / 100;
-    ui_box(x + 6, y + 6, w < 4 ? 4 : w, 12, 3, c, 255);
+    ui_box(x + 6, y + 6, w < 4 ? 4 : w, 12, gloves_off ? 1 : 3, c, 255);
     if (!charging) return;
     static const signed char bolt[16][2] = {               /* from, to: a flash of lightning, row by row */
         {3,6}, {2,6}, {2,5}, {1,5}, {1,4}, {0,4}, {0,9}, {0,9}, {1,9}, {4,8}, {4,7}, {4,7}, {3,6}, {3,5}, {3,4}, {2,3} };
-    for (int i = 0; i < 16; i++) ui_box(x + 17 + bolt[i][0], y + 4 + i, bolt[i][1] - bolt[i][0] + 1, 1, 0, C_INK, 255);
+    for (int i = 0; i < 16; i++) ui_box(x + 17 + bolt[i][0], y + 4 + i, bolt[i][1] - bolt[i][0] + 1, 1, 0, theme()->ink, 255);
 }
 
 int screen_button(int x, int y, const char *letter, const char *what)
 {
     int w = ui_text_width(letter, 19) + 16;
     if (w < 26) w = 26;
-    ui_box(x, y, w, 26, 13, C_INK, 255);
-    ui_text(x + w / 2, y + 3, letter, 19, C_WHITE, 0, 0);
-    ui_text(x + w + 8, y + 1, what, 21, C_SOFT, -1, 0);
+    ui_box(x, y, w, 26, screen_round(13), theme()->ink, 255);
+    ui_text(x + w / 2, y + 3, letter, 19, theme()->panel, 0, 0);
+    ui_text(x + w + 8, y + 1, what, 21, theme()->on_soft, -1, 0);
     return x + w + 8 + ui_text_width(what, 21) + 26;
 }
 
 /* The top of every grown-ups' screen */
-static void heading(const char *title, const char *note)
+void screen_heading(const char *title, const char *note)
 {
-    brand_backdrop(false);
-    ui_text(28, 10, title, 32, C_INK, -1, 430);
-    if (note) ui_text(28, 47, note, 21, C_SOFT, -1, 584);
-    brand_name(W - 28, 13, 27, 1, false);
+    screen_backdrop();
+    ui_text(28, 10, title, 32, theme()->on, -1, 430);
+    if (note) ui_text(28, 47, note, 21, theme()->on_soft, -1, 584);
+    if (gloves_off) ui_text(W - 28, 16, "Gloves Off", 22, theme()->on_soft, 1, 0);
+    else brand_name(W - 28, 13, 27, 1, false);
 }
 
 void screen_message(const char *big, const char *small, Mood mood)
 {
-    brand_backdrop(false);
+    screen_backdrop();
+    if (gloves_off) {                      /* no faces for grown-ups */
+        ui_text(W / 2, 180, big, 36, theme()->on, 0, 600);
+        if (small) ui_text_wrap(W / 2, 234, small, 22, theme()->on_soft, 0, 560);
+        return;
+    }
     brand_mitten(W / 2 + 5, 160, 190, mood == SAD ? -0.08f : 0.14f, mood);
-    ui_text(W / 2, 278, big, 50, C_INK, 0, 600);
-    if (small) ui_text_wrap(W / 2, 342, small, 26, C_SOFT, 0, 560);
+    ui_text(W / 2, 278, big, 50, theme()->ink, 0, 600);
+    if (small) ui_text_wrap(W / 2, 342, small, 26, theme()->soft, 0, 560);
     brand_name(W / 2, 430, 28, 0, false);
 }
 
@@ -120,6 +141,29 @@ bool nap(void)
     return false;
 }
 
+void show_for(int ms)
+{
+    plat_present(true);
+    for (long long end = plat_ms() + ms; plat_ms() < end;) { plat_poll(); plat_sleep(16); }
+}
+
+void screen_goodbye(const char *why)
+{
+    screen_message(gloves_off ? "Switching off" : "Bye bye!", why, HAPPY);
+    show_for(1200);
+    state_save(false);
+}
+
+bool screen_ready(const System *sys)
+{
+    char missing[64], s[200];
+    if (bios_ready(sys, missing)) return true;
+    snprintf(s, sizeof s, "%s%s games need a file called %s. See READ ME on the card.", gloves_off ? "" : "Grown-ups: ", sys->label, missing);
+    screen_message("Not ready yet", s, SAD);
+    show_for(4000);
+    return false;
+}
+
 /* ---- number pad ---- */
 /* Fills pin with 4 digits. False if the person backed out. */
 static bool pin_pad(const char *title, const char *note, char pin[8], bool can_leave)
@@ -129,7 +173,7 @@ static bool pin_pad(const char *title, const char *note, char pin[8], bool can_l
     long long quit_at = plat_ms() + 60000;
     pin[0] = 0;
     for (;;) {
-        heading(title, note);
+        screen_heading(title, note);
         for (int i = 0; i < 4; i++) {
             ui_circle(W / 2 - 60 + i * 40, 104, 12, i < n ? C_MITTEN : C_SOFT, 255);
             if (i >= n) ui_circle(W / 2 - 60 + i * 40, 104, 9, C_WHITE, 255);
@@ -199,24 +243,24 @@ static bool pin_ask(void)
 
 /* ---- lists ---- */
 /* A white card with n rows, step pixels apart */
-static void panel(int y, int n, int step)
+void screen_panel(int y, int n, int step)
 {
-    card(20, y - 6, W - 40, n * step + 10, 20);
-    for (int i = 1; i < n; i++) ui_box(40, y + i * step - 1, W - 80, 1, 0, C_LINE, 255);
+    screen_card(20, y - 6, W - 40, n * step + 10, 20);
+    for (int i = 1; i < n; i++) ui_box(40, y + i * step - 1, W - 80, 1, 0, theme()->line, 255);
 }
 
 /* The left half of a row: made smaller, then put on two lines, to stay within room */
 static void row_name(int y, bool on, const char *left, int room)
 {
-    if (on) ui_box(26, y - 1, W - 52, 36, 14, C_MITTEN, 255);
+    if (on) ui_box(26, y - 1, W - 52, 36, screen_round(14), theme()->accent, 255);
     int size = 25;
     while (size > 18 && ui_text_width(left, size) > room) size--;
-    if (size > 18) ui_text(42, y + 4 + (25 - size) / 2, left, size, on ? C_WHITE : C_INK, -1, 0);
-    else ui_text_wrap(42, y - 1, left, 18, on ? C_WHITE : C_INK, -1, room);
+    if (size > 18) ui_text(42, y + 4 + (25 - size) / 2, left, size, on ? C_WHITE : theme()->ink, -1, 0);
+    else ui_text_wrap(42, y - 1, left, 18, on ? C_WHITE : theme()->ink, -1, room);
 }
 
 /* dir: the arrows change it */
-static void row(int y, bool on, const char *left, const char *right, bool dir)
+void screen_row(int y, bool on, const char *left, const char *right, bool dir)
 {
     int end = W - 42;
     row_name(y, on, left, right ? 330 : 550);
@@ -226,10 +270,10 @@ static void row(int y, bool on, const char *left, const char *right, bool dir)
         end -= 24;
         ui_text(end - ui_text_width(right, 25) - 10, y + 4, "<", 25, C_WHITE, 1, 0);
     }
-    ui_text(end, y + 4, right, 25, on ? C_WHITE : C_SOFT, 1, 230);
+    ui_text(end, y + 4, right, 25, on ? C_WHITE : theme()->soft, 1, 230);
 }
 
-static void clock_text(int minutes, char out[16])
+void clock_text(int minutes, char out[16])
 {
     int h = minutes / 60, h12 = h % 12 ? h % 12 : 12;
     snprintf(out, 16, "%d:%02d %s", h12, minutes % 60, h < 12 ? "am" : "pm");
@@ -257,10 +301,10 @@ static void clock_screen(const char *note)
         snprintf(s[3], 16, "%d %s", v[3] % 12 ? v[3] % 12 : 12, v[3] < 12 ? "am" : "pm");
         snprintf(s[4], 16, "%02d", v[4]);
         static const char *name[] = { "Year", "Month", "Day", "Hour", "Minutes" };
-        heading("Date and time", note);
-        panel(94, 6, 46);
-        for (int i = 0; i < 5; i++) row(94 + 5 + i * 46, i == at, name[i], s[i], true);
-        row(94 + 5 + 5 * 46, at == 5, "Save", NULL, false);
+        screen_heading("Date and time", note);
+        screen_panel(94, 6, 46);
+        for (int i = 0; i < 5; i++) screen_row(94 + 5 + i * 46, i == at, name[i], s[i], true);
+        screen_row(94 + 5 + 5 * 46, at == 5, "Save", NULL, false);
         screen_button(screen_button(28, 444, "<  >", "Change"), 444, "B", "Leave it");
         plat_present(true);
         plat_sleep(5);
@@ -294,7 +338,7 @@ static void clock_screen(const char *note)
 #define LIST_ROWS 8
 
 /* The arrows that have been down long enough to count as pressed again */
-static unsigned held_on(unsigned pressed)
+unsigned held_on(unsigned pressed)
 {
     static long long next;
     long long now = plat_ms();
@@ -304,12 +348,6 @@ static unsigned held_on(unsigned pressed)
     next = now + 60;
     return dir;
 }
-
-typedef struct {
-    char name[24];                         /* what was typed. Empty: any */
-    const System *sys;                     /* NULL: all */
-    bool on_shelf;                         /* only those */
-} Find;
 
 /* Only small letters and digits are left, and letters lose their accents: "Pokémon: Red" is "pokemonred" */
 static void fold(const char *s, char *out, size_t size)
@@ -326,7 +364,7 @@ static void fold(const char *s, char *out, size_t size)
 }
 
 /* Puts the places in games[] of those that fit into list. Returns how many. */
-static int find_games(const Find *f, int *list)
+int find_games(const Find *f, int *list)
 {
     char want[sizeof f->name], name[sizeof games->name];
     int n = 0;
@@ -351,7 +389,7 @@ static void find_note(const Find *f, int n, char out[128])
 }
 
 /* Letters to pick from. The list for counting is lent. */
-static void type_name(Find *f, int *list)
+void type_name(Find *f, int *list)
 {
     enum { COLS = 10, KEYS = 40, SPACE = 37, DEL, DONE, CLEAR = 29 };
     static const char letters[] = "1234567890QWERTYUIOPASDFGHJKL ZXCVBNM";
@@ -360,19 +398,19 @@ static void type_name(Find *f, int *list)
         char note[128], shown[sizeof f->name + 1];
         int n = find_games(f, list), len = strlen(f->name);
         find_note(f, n, note);
-        heading("Name", note);
-        card(28, 84, W - 56, 50, 16);
+        screen_heading("Name", note);
+        screen_card(28, 84, W - 56, 50, 16);
         snprintf(shown, sizeof shown, "%s_", f->name);
-        ui_text(46, 93, shown, 30, C_INK, -1, 0);
+        ui_text(46, 93, shown, 30, theme()->ink, -1, 0);
         for (int i = 0; i < KEYS; i++) {
             int x = 28 + i % COLS * 59, y = 150 + i / COLS * 56;
             char one[2] = { i < SPACE ? letters[i] : 0, 0 };
             const char *word = i == SPACE ? "Space" : i == DEL ? "Del" : i == DONE ? "Done" : i == CLEAR ? "Clear" : NULL;
-            ui_shadow(x, y + 3, 53, 48, 14, 8, C_INK, 55);
-            ui_box(x, y, 53, 48, 14, i == at ? C_MITTEN : C_WHITE, 255);
-            ui_text(x + 26, y + (word ? 13 : 7), word ? word : one, word ? 18 : 28, i == at ? C_WHITE : word ? C_SOFT : C_INK, 0, 0);
+            ui_shadow(x, y + 3, 53, 48, screen_round(14), 8, theme()->shadow, 55);
+            ui_box(x, y, 53, 48, screen_round(14), i == at ? theme()->accent : theme()->panel, 255);
+            ui_text(x + 26, y + (word ? 13 : 7), word ? word : one, word ? 18 : 28, i == at ? C_WHITE : word ? theme()->soft : theme()->ink, 0, 0);
         }
-        for (int i = 0; i < n && i < 2; i++) ui_text(W / 2, 378 + i * 28, games[list[i]].name, 22, C_SOFT, 0, 560);
+        for (int i = 0; i < n && i < 2; i++) ui_text(W / 2, 378 + i * 28, games[list[i]].name, 22, theme()->on_soft, 0, 560);
         screen_button(screen_button(screen_button(28, 444, "A", "Type"), 444, "B", len ? "Delete" : "Back"), 444, "START", "Done");
         plat_present(true);
         plat_sleep(5);
@@ -414,12 +452,12 @@ static void find_screen(Find *f, int *list)
     for (;;) {
         char note[128];
         find_note(f, find_games(f, list), note);
-        heading("Find games", note);
-        panel(94, COUNT, 46);
-        row(99 + NAME * 46, at == NAME, "Name", f->name[0] ? f->name : "Any", false);
-        row(99 + SYS * 46, at == SYS, "Console", f->sys ? f->sys->label : "All", true);
-        row(99 + SHELF * 46, at == SHELF, "Show", f->on_shelf ? "On the shelf" : "All games", true);
-        row(99 + ALL * 46, at == ALL, "Start again with all games", NULL, false);
+        screen_heading("Find games", note);
+        screen_panel(94, COUNT, 46);
+        screen_row(99 + NAME * 46, at == NAME, "Name", f->name[0] ? f->name : "Any", false);
+        screen_row(99 + SYS * 46, at == SYS, "Console", f->sys ? f->sys->label : "All", true);
+        screen_row(99 + SHELF * 46, at == SHELF, "Show", f->on_shelf ? "On the shelf" : "All games", true);
+        screen_row(99 + ALL * 46, at == ALL, "Start again with all games", NULL, false);
         int x = 28;
         if (at == SYS || at == SHELF) x = screen_button(x, 444, "<  >", "Change");
         else x = screen_button(x, 444, "A", at == NAME ? "Type" : "Choose");
@@ -451,13 +489,13 @@ static void games_screen(void)
         bool any = false;                      /* X takes all in the list off, or puts them on when none is left */
         for (int i = 0; i < n; i++) any |= !games[list[i]].hidden;
         find_note(&find, n, note);
-        heading("Games on the shelf", note);
-        if (n) panel(84, n < LIST_ROWS ? n : LIST_ROWS, 43);
-        else ui_text(W / 2, 220, "No games like that", 34, C_INK, 0, 0);
+        screen_heading("Games on the shelf", note);
+        if (n) screen_panel(84, n < LIST_ROWS ? n : LIST_ROWS, 43);
+        else ui_text(W / 2, 220, "No games like that", 34, theme()->on, 0, 0);
         for (int i = top; i < n && i < top + LIST_ROWS; i++) {
             const Game *g = &games[list[i]];
             int y = 84 + 3 + (i - top) * 43;
-            Px soft = i == at ? C_WHITE : C_SOFT;
+            Px soft = i == at ? C_WHITE : theme()->soft;
             row_name(y, i == at, g->name, 255);
             ui_text(308, y + 8, g->sys->label, 18, soft, -1, 150);
             ui_text(W - 42, y + 5, g->hidden ? "Hidden" : "On the shelf", 23, soft, 1, 0);
@@ -500,20 +538,20 @@ static void games_screen(void)
 }
 
 /* Only the games that were left somewhere. It takes A twice: there is no way back. */
-static void over_screen(void)
+void over_screen(void)
 {
     int *list = malloc(ngames * sizeof *list + 1), n = 0, at = 0, top = 0;
     bool sure = false;
     long long quit_at = plat_ms() + 120000;
     for (int i = 0; list && i < ngames; i++) if (progress_kept(&games[i])) list[n++] = i;
     for (;;) {
-        heading("Start a game over", !n ? "No game has been left halfway" :
+        screen_heading("Start a game over", !n ? "No game has been left halfway" :
                 game_built_in(&games[list[at]]) ? "The best score goes too" : "The game's own saves are kept");
-        if (n) panel(94, n < 7 ? n : 7, 48);
+        if (n) screen_panel(94, n < 7 ? n : 7, 48);
         for (int i = top; i < n && i < top + 7; i++) {
             const Game *g = &games[list[i]];
             int y = 94 + 5 + (i - top) * 48;
-            Px soft = i == at ? C_WHITE : C_SOFT;
+            Px soft = i == at ? C_WHITE : theme()->soft;
             row_name(y, i == at, g->name, 255);
             ui_text(308, y + 8, g->sys->label, 18, soft, -1, 130);
             ui_text(W - 42, y + 5, !progress_kept(g) ? "Starts over" : sure && i == at ? "Sure?" : "Left halfway", 23, soft, 1, 0);
@@ -544,6 +582,61 @@ static void over_screen(void)
     free(list);
 }
 
+/* Lends the second card to a computer. The handheld stays awake, and can't read the card meanwhile. */
+static void usb_screen(void)
+{
+    enum { NO_CABLE_FOR = 600000 };        /* ms */
+    screen_message("One moment", NULL, HAPPY);
+    plat_present(true);
+    file_wait();
+    settings_save();                       /* the list of games is made anew below */
+    ShareStart start = plat_share_start();
+    long long quit_at = plat_ms() + NO_CABLE_FOR;
+    if (start != SHARE_OK) {
+        if (start == SHARE_NO_CARD) screen_message("No second card", "Put one into slot TF2 while the handheld is off", SAD);
+        else screen_message("That didn't work", "Switch the handheld off and on, then try again", SAD);
+        screen_button(28, 444, "B", "Back");
+        plat_present(true);
+        for (long long end = plat_ms() + 60000; plat_ms() < end && !(plat_poll() & (K_A | K_B | K_MENU));) plat_sleep(16);
+        return;
+    }
+    bool sure = false, redraw = true;
+    for (Share was = SHARE_WAITING;;) {
+        Share s = plat_share_state();
+        if (s == SHARE_EJECTED || battery_empty()) break;
+        if (s != was) { was = s; sure = false; redraw = true; }
+        if (s == SHARE_CONNECTED) quit_at = plat_ms() + NO_CABLE_FOR;
+        else if (plat_ms() > quit_at) break;
+        if (redraw) {                      /* only then: copying needs the processor */
+            if (sure) screen_message("Not ejected yet", "Stopping now can damage what is on the card. Eject the drive on the computer first.", SAD);
+            else if (s == SHARE_CONNECTED) screen_message("Connected", "Copy games onto the drive, then eject it on the computer", HAPPY);
+            else screen_message("Plug in the cable", "The second card shows up on the computer as a drive", HAPPY);
+            if (sure) screen_button(screen_button(28, 444, "A", "Stop"), 444, "B", "Back");
+            else screen_button(28, 444, "B", "Stop");
+            plat_present(true);
+            redraw = false;
+        }
+        plat_sleep(30);
+        unsigned k = plat_poll();
+        if (sure) {
+            if (k & K_A) break;
+            if (k & (K_B | K_MENU)) { sure = false; redraw = true; }
+        } else if (k & (K_B | K_MENU)) {
+            if (s != SHARE_CONNECTED) break;
+            sure = redraw = true;
+        }
+    }
+    screen_message("One moment", "Looking for new games", HAPPY);
+    plat_present(true);
+    bool readable = plat_share_stop();
+    library_scan();
+    if (!readable) {
+        screen_message("Can't read the card", "It needs to be formatted as exFAT or FAT32", SAD);
+        plat_present(true);
+        for (long long end = plat_ms() + 5000; plat_ms() < end && !(plat_poll() & (K_A | K_B | K_MENU));) plat_sleep(16);
+    }
+}
+
 static int step_in(const int *list, int n, int now, int d)
 {
     int i = 0;
@@ -552,14 +645,14 @@ static int step_in(const int *list, int n, int now, int d)
     return list[i < 0 ? 0 : i >= n ? n - 1 : i];
 }
 
-bool parent_menu(void)
+ParentEnd parent_menu(void)
 {
     static const int minutes[] = { 0, 15, 30, 45, 60, 75, 90, 120, 150, 180, 240 };
-    enum { EXTRA, DAILY, BED, WAKE, LOUD, BRIGHT, GAMES, OVER, CLOCK, PIN, OFF, COUNT };
+    enum { EXTRA, DAILY, BED, WAKE, LOUD, BRIGHT, GAMES, OVER, USB, CLOCK, PIN, GLOVES, OFF, COUNT };
     Limits *l = &settings.limits;
     int at = 0, given = 0;
     long long quit_at = plat_ms() + 120000;    /* don't leave this open for small hands */
-    if (!pin_ask()) return false;
+    if (!pin_ask()) return PARENT_DONE;
     Now now;
     plat_now(&now);
     if (!now.valid) clock_screen("Set this once and the handheld remembers it");
@@ -579,16 +672,19 @@ bool parent_menu(void)
         snprintf(s[BRIGHT], 32, "%d%%", settings.brightness);
         snprintf(s[GAMES], 32, "%d", ngames);
         if (n.valid) clock_text(n.minute, s[CLOCK]); else strcpy(s[CLOCK], "Please set");
+        strcpy(s[GLOVES], "Play yourself");
         static const char *name[COUNT] = { "Give 15 more minutes", "Play time each day", "Bedtime", "Wake-up time",
-            "Loudest volume", "Brightness", "Choose games", "Start a game over", "Date and time", "Change PIN", "Turn off" };
-        heading("For grown-ups", NULL);
-        panel(55, COUNT, 34);
-        for (int i = 0; i < COUNT; i++) row(55 + i * 34, i == at, name[i], s[i][0] ? s[i] : NULL, i >= DAILY && i <= BRIGHT);
+            "Loudest volume", "Brightness", "Choose games", "Start a game over", "Copy games by USB",
+            "Date and time", "Change PIN", "Take the gloves off", "Turn off" };
+        screen_heading("For grown-ups", NULL);
+        screen_panel(53, COUNT, 29);
+        for (int i = 0; i < COUNT; i++) screen_row(53 + i * 29, i == at, name[i], s[i][0] ? s[i] : NULL, i >= DAILY && i <= BRIGHT);
         screen_button(screen_button(screen_button(28, 446, "<  >", "Change"), 446, "A", "Choose"), 446, "B", "Done");
         plat_present(true);
         plat_sleep(5);
         unsigned k = plat_poll();
         if (k) quit_at = plat_ms() + 120000;
+        else if (at == GLOVES) brand_glove_prepare();         /* so that it starts at once */
         if (k & K_UP) at = (at + COUNT - 1) % COUNT;
         if (k & K_DOWN) at = (at + 1) % COUNT;
         int d = (k & K_RIGHT ? 1 : 0) - (k & K_LEFT ? 1 : 0);
@@ -620,14 +716,16 @@ bool parent_menu(void)
             break;
         case GAMES: games_screen(); break;
         case OVER: over_screen(); break;
+        case USB: usb_screen(); quit_at = battery_empty() ? 0 : plat_ms() + 120000; break;
         case CLOCK: clock_screen("Bedtime and daily play time need this"); break;
         case PIN: pin_choose(true); break;
-        case OFF: settings_save(); state_save(false); return true;
+        case GLOVES: settings_save(); state_save(false); return PARENT_GLOVES_OFF;
+        case OFF: settings_save(); state_save(false); return PARENT_POWER_OFF;
         }
         if ((k & (K_B | K_MENU)) || plat_ms() > quit_at) {
             settings_save();
             state_save(false);
-            return false;
+            return PARENT_DONE;
         }
     }
 }

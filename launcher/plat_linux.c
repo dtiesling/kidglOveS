@@ -14,6 +14,7 @@
 #include <sys/ioctl.h>
 #include <sys/mman.h>
 #include <sys/time.h>
+#include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
 #include <xf86drm.h>
@@ -402,6 +403,38 @@ int plat_battery(bool *charging)
     snprintf(p, sizeof p, "%s/capacity", dir);
     return read_int(p, -1);
 }
+
+/* ---- the second card as a USB drive ---- */
+#define SECOND_CARD "/usr/lib/kidgloves/second-card "
+#define GADGET "/sys/kernel/config/usb_gadget/kidgloves/"
+
+static int run(const char *cmd)
+{
+    int st = system(cmd);
+    return WIFEXITED(st) ? WEXITSTATUS(st) : -1;
+}
+
+ShareStart plat_share_start(void)
+{
+    int st = run(SECOND_CARD "share");
+    return st == 0 ? SHARE_OK : st == 1 ? SHARE_NO_CARD : SHARE_FAILED;
+}
+
+Share plat_share_state(void)
+{
+    static char last[32];
+    char udc[64], p[128], s[256];
+    /* Ejecting takes the card out of the drive, as far as the computer is concerned. */
+    if (!read_str(GADGET "functions/mass_storage.0/lun.0/file", s, sizeof s) || !s[0]) return SHARE_EJECTED;
+    if (!read_str(GADGET "UDC", udc, sizeof udc)) return SHARE_WAITING;
+    snprintf(p, sizeof p, "/sys/class/udc/%s/state", udc);
+    if (!read_str(p, s, sizeof last)) return SHARE_WAITING;
+    if (strcmp(s, last)) printf("USB: %s\n", s);                /* for the log */
+    snprintf(last, sizeof last, "%s", s);
+    return !strcmp(s, "configured") ? SHARE_CONNECTED : SHARE_WAITING;
+}
+
+bool plat_share_stop(void) { return run(SECOND_CARD "unshare") == 0; }
 
 /* ---- clock. Local time is kept as if it were UTC: there is no time zone. ---- */
 #define CLOCK_OK 1767225600LL      /* 2026-01-01: anything earlier was never set */

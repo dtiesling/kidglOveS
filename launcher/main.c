@@ -1,4 +1,5 @@
 #include "game.h"
+#include "off.h"
 #include "plat.h"
 #include "screens.h"
 #include "store.h"
@@ -18,7 +19,6 @@
 #define ROW_NEEDS (TILE_H + 62)            /* with the yellow frame and two lines of name */
 #define GLIDE 150                          /* ms from one row to the next */
 #define PHOTO_QUIET 1500                   /* ms without a button before looking for missing pictures */
-#define NAP_AFTER 180000                   /* ms without a button on the shelf */
 
 static int shelf[4096], nshelf;            /* the games that aren't hidden */
 static struct { int game; Image im; bool tried; } pic[SLOTS];
@@ -164,17 +164,9 @@ static bool photos(bool quiet)
     return fresh;
 }
 
-static void show_for(int ms)
-{
-    plat_present(true);
-    for (long long end = plat_ms() + ms; plat_ms() < end;) { plat_poll(); plat_sleep(16); }
-}
-
 static int goodbye(const char *why)
 {
-    screen_message("Bye bye!", why, HAPPY);
-    show_for(1200);
-    state_save(false);
+    screen_goodbye(why);
     return 0;
 }
 
@@ -234,7 +226,15 @@ int main(int argc, char **argv)
 
         combo = (keys_held & (K_START | K_SELECT)) == (K_START | K_SELECT) ? combo + 1 : 0;
         if (combo == 60) {
-            if (parent_menu()) return goodbye(NULL);
+            photos_pause();                    /* it may be using the second card, and games can change places */
+            ParentEnd e = parent_menu();
+            if (e == PARENT_POWER_OFF) return goodbye(NULL);
+            if (e == PARENT_GLOVES_OFF) {
+                gloves_take(true);
+                if (off_run()) return 0;
+                gloves_take(false);
+                quiet_since = plat_ms();
+            }
             shelf_build();
             if (at >= nshelf) at = nshelf ? nshelf - 1 : 0;
             redraw = true;
@@ -263,14 +263,8 @@ int main(int argc, char **argv)
         if (at != was) { moved = now; scroll_from = scroll; redraw = true; }
 
         if ((k & K_A) && nshelf) {           /* not START: it is half of the grown-ups' combination */
-            char missing[64];
-            const System *sys = games[shelf[at]].sys;
             if (left <= 0) { asked_time_up = true; redraw = true; }
-            else if (!bios_ready(sys, missing)) {
-                char s[200];
-                snprintf(s, sizeof s, "Grown-ups: %s games need a file called %s. See READ ME on the card.", sys->label, missing);
-                screen_message("Not ready yet", s, SAD);
-                show_for(4000);
+            else if (!screen_ready(games[shelf[at]].sys)) {
                 quiet_since = plat_ms();
                 redraw = true;
                 continue;

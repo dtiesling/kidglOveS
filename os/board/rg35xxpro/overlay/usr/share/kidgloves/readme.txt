@@ -33,6 +33,9 @@ DISCS    Keep the .cue and all its .bin files together, or use .iso or
 2ND CARD A card in slot TF2 can hold more games. Format it as exFAT or
          FAT32 and use any folders you like. Put it in while the
          handheld is off. Saves, settings and BIOS stay on this card.
+         To copy games onto it without taking it out, connect a USB data
+         cable and choose "Copy games by USB" in the grown-ups' menu.
+         Eject the drive on the computer before you pull the cable.
 
 BIOS     Some consoles need a file from the real machine, with exactly
          this name, in the folder "BIOS":
@@ -63,6 +66,11 @@ SETTINGS With the games on screen, hold START + SELECT for one second.
          games by name or console, or lists only those on the shelf.
          Forgot the PIN? It is in settings.ini on this card:
          right-click it, Open With, TextEdit.
+
+GLOVES   "Take the gloves off" in the grown-ups' menu is for playing
+OFF      yourself: every game, no limits, and saves of your own in
+         "Saves/Gloves off". START has the options. Put the gloves back
+         on, or turn it off, before handing it to a child.
 
 SAVES    happen by themselves. MENU goes back to the games.
          Copy the "Saves" folder to back everything up. To start a game

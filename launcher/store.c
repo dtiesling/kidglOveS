@@ -21,6 +21,7 @@ Settings settings;
 State state;
 Game *games;
 int ngames;
+bool gloves_off;
 static char root[200];
 static char second[200];                   /* the second card. Empty: none */
 
@@ -247,6 +248,14 @@ bool file_save(const char *path, const void *data, size_t n, bool background)
     return replace(path, data, n);
 }
 
+/* Where whoever is playing has their saves. The grown-ups' are inside the kids', so copying Saves keeps both. */
+static const char *saves(void)
+{
+    static char p[2][240];
+    snprintf(p[gloves_off], sizeof *p, "%s/Saves%s", root, gloves_off ? "/Gloves off" : "");
+    return p[gloves_off];
+}
+
 /* ---- settings and state ---- */
 static int clamp(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
 
@@ -301,13 +310,25 @@ void settings_save(void)
     fprintf(f, "# 24-hour clock. The same time twice = no bedtime\r\nbedtime=%02d:%02d\r\nwake_up=%02d:%02d\r\n",
             l->bed_start / 60, l->bed_start % 60, l->bed_end / 60, l->bed_end % 60);
     fprintf(f, "loudest_volume=%d\r\nbrightness=%d\r\n", settings.max_volume, settings.brightness);
-    for (int i = 0; i < ngames; i++) if (games[i].hidden) fprintf(f, "hide=%s\r\n", games[i].id);
+    char *now;                             /* what "hidden" will be: the cards may be searched again */
+    size_t len;
+    FILE *h2 = open_memstream(&now, &len);
+    fputc('\n', h2);
+    for (int i = 0; i < ngames; i++) if (games[i].hidden) {
+        fprintf(f, "hide=%s\r\n", games[i].id);
+        fprintf(h2, "%s\n", games[i].id);
+    }
     /* Those that aren't here now stay hidden: the second card may be back tomorrow. */
     for (const char *h = hidden ? hidden + 1 : ""; *h; h += strcspn(h, "\n") + 1) {
         int n = strcspn(h, "\n"), i = 0;
         while (i < ngames && (strncmp(games[i].id, h, n) || games[i].id[n])) i++;
-        if (n && i == ngames) fprintf(f, "hide=%.*s\r\n", n, h);
+        if (!n || i < ngames) continue;
+        fprintf(f, "hide=%.*s\r\n", n, h);
+        fprintf(h2, "%.*s\n", n, h);
     }
+    fclose(h2);
+    free(hidden);
+    hidden = now;
     fclose(f);
     snprintf(p, sizeof p, "%s/settings.ini", root);
     file_save(p, out, n, false);
@@ -319,7 +340,7 @@ void state_load(void)
     char p[300];
     size_t n;
     State s = { .volume = 60 };
-    snprintf(p, sizeof p, "%s/Saves/state.txt", root);
+    snprintf(p, sizeof p, "%s/state.txt", saves());
     char *d = (char *)file_read(p, &n, 4096);
     if (d) sscanf(d, "day %d used %d bonus %d pass %lld volume %d seen %lld", &s.usage.day, &s.usage.used_sec,
                   &s.usage.bonus_sec, &s.usage.bed_pass_until, &s.volume, &s.last_seen);
@@ -336,7 +357,7 @@ void state_save(bool background)
     state.last_seen = n.epoch;
     int len = snprintf(b, sizeof b, "day %d used %d bonus %d pass %lld volume %d seen %lld\n", state.usage.day,
                        state.usage.used_sec, state.usage.bonus_sec, state.usage.bed_pass_until, state.volume, state.last_seen);
-    snprintf(p, sizeof p, "%s/Saves/state.txt", root);
+    snprintf(p, sizeof p, "%s/state.txt", saves());
     file_save(p, b, len, background);
 }
 
@@ -606,14 +627,12 @@ static void to_front(const char *id, int place)
     }
 }
 
-#define RECENT 6
-
 static int recent_read(char ids[RECENT][256])
 {
     char p[300], *save;
     size_t n;
     int k = 0;
-    snprintf(p, sizeof p, "%s/Saves/recent.txt", root);
+    snprintf(p, sizeof p, "%s/recent.txt", saves());
     char *d = (char *)file_read(p, &n, 8192);
     for (char *l = d ? strtok_r(d, "\n", &save) : NULL; l && k < RECENT; l = strtok_r(NULL, "\n", &save))
         snprintf(ids[k++], 256, "%s", l);
@@ -621,9 +640,34 @@ static int recent_read(char ids[RECENT][256])
     return k;
 }
 
-void library_scan(void)
+static void library_sort(void)
 {
     char ids[RECENT][256];
+    qsort(games, ngames, sizeof *games, by_name);
+    if (!gloves_off) for (int i = recent_read(ids) - 1; i >= 0; i--) to_front(ids[i], 0);
+}
+
+int library_recent(int list[RECENT])
+{
+    char ids[RECENT][256];
+    int n = 0, k = recent_read(ids);
+    for (int i = 0; i < k; i++)
+        for (int j = 0; j < ngames; j++) if (!strcmp(games[j].id, ids[i])) { list[n++] = j; break; }
+    return n;
+}
+
+void gloves_take(bool off)
+{
+    state_save(false);
+    gloves_off = off;
+    mkdir(saves(), 0755);
+    repair(saves());
+    state_load();
+    library_sort();
+}
+
+void library_scan(void)
+{
     ngames = npics = 0;
     add_game("builtin/2048", "2048", &builtin, 0);
     for (int i = 0; i < (*second ? PLACES : 2); i++) {
@@ -633,21 +677,20 @@ void library_scan(void)
         drop_parts(first);
     }
     drop_doubles();
-    qsort(games, ngames, sizeof *games, by_name);
-    for (int i = recent_read(ids) - 1; i >= 0; i--) to_front(ids[i], 0);
+    library_sort();
 }
 
 void library_played(const Game *g)
 {
     char ids[RECENT][256], out[RECENT * 260], p[300], id[256];
-    int k = recent_read(ids);
+    int k = recent_read(ids), most = gloves_off ? RECENT : 6;
     snprintf(id, sizeof id, "%s", g->id);
     int n = snprintf(out, sizeof out, "%s\n", id), kept = 1;
-    for (int i = 0; i < k && kept < RECENT; i++)
+    for (int i = 0; i < k && kept < most; i++)
         if (strcmp(ids[i], id)) { n += snprintf(out + n, sizeof out - n, "%s\n", ids[i]); kept++; }
-    snprintf(p, sizeof p, "%s/Saves/recent.txt", root);
+    snprintf(p, sizeof p, "%s/recent.txt", saves());
     file_save_plain(p, out, n);
-    to_front(id, 0);
+    if (!gloves_off) to_front(id, 0);
 }
 
 void save_path(const Game *g, const char *ext, char out[512])
@@ -663,7 +706,7 @@ void save_path(const Game *g, const char *ext, char out[512])
         while (n && (flat[n] & 0xc0) == 0x80) n--;          /* not in the middle of a letter */
         snprintf(flat + n, sizeof flat - n, "~%08x", h);
     }
-    snprintf(out, 512, "%s/Saves/%s.%s", root, flat, ext);
+    snprintf(out, 512, "%s/%s.%s", saves(), flat, ext);
 }
 
 bool progress_kept(const Game *g)
@@ -853,6 +896,12 @@ Image game_picture(const Game *g, int w, int h)
     }
     save_path(g, "pic", p);
     uint16_t *s = (uint16_t *)file_read(p, &n, 1 << 20);
+    if (!s && gloves_off) {                /* never played by a grown-up: the kids' picture is better than none */
+        gloves_off = false;
+        save_path(g, "pic", p);
+        gloves_off = true;
+        s = (uint16_t *)file_read(p, &n, 1 << 20);
+    }
     Image im = {0};
     if (s && n == SNAP_W * SNAP_H * 2 && (im.px = malloc(SNAP_W * SNAP_H * sizeof(Px)))) {
         im.w = SNAP_W;
@@ -875,7 +924,12 @@ void store_init(const char *r, const char *r2)
     repair(root);
     snprintf(p, sizeof p, "%s/Saves", root); repair(p);
     settings_load();
+    gloves_off = true;                     /* a grown-up may have been the last to see the time */
     state_load();
+    long long seen = state.last_seen;
+    gloves_off = false;
+    state_load();
+    if (seen > state.last_seen) state.last_seen = seen;
     library_scan();
     if (getenv("KG_LIST")) for (int i = 0; i < ngames; i++) printf("game\t%s\t%s\n", games[i].id, games[i].sys->label);      /* for tests */
 }
