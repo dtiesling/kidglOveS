@@ -648,7 +648,7 @@ static int step_in(const int *list, int n, int now, int d)
 ParentEnd parent_menu(void)
 {
     static const int minutes[] = { 0, 15, 30, 45, 60, 75, 90, 120, 150, 180, 240 };
-    enum { EXTRA, DAILY, BED, WAKE, LOUD, BRIGHT, GAMES, OVER, USB, CLOCK, PIN, GLOVES, OFF, COUNT };
+    enum { GLOVES, EXTRA, DAILY, BED, WAKE, LOUD, BRIGHT, GAMES, OVER, USB, CLOCK, PIN, OFF, COUNT };
     Limits *l = &settings.limits;
     int at = 0, given = 0;
     long long quit_at = plat_ms() + 120000;    /* don't leave this open for small hands */
@@ -673,9 +673,9 @@ ParentEnd parent_menu(void)
         snprintf(s[GAMES], 32, "%d", ngames);
         if (n.valid) clock_text(n.minute, s[CLOCK]); else strcpy(s[CLOCK], "Please set");
         strcpy(s[GLOVES], "Play yourself");
-        static const char *name[COUNT] = { "Give 15 more minutes", "Play time each day", "Bedtime", "Wake-up time",
-            "Loudest volume", "Brightness", "Choose games", "Start a game over", "Copy games by USB",
-            "Date and time", "Change PIN", "Take the gloves off", "Turn off" };
+        static const char *name[COUNT] = { "Take the gloves off", "Give 15 more minutes", "Play time each day", "Bedtime",
+            "Wake-up time", "Loudest volume", "Brightness", "Choose games", "Start a game over", "Copy games by USB",
+            "Date and time", "Change PIN", "Turn off" };
         screen_heading("For grown-ups", NULL);
         screen_panel(53, COUNT, 29);
         for (int i = 0; i < COUNT; i++) screen_row(53 + i * 29, i == at, name[i], s[i][0] ? s[i] : NULL, i >= DAILY && i <= BRIGHT);

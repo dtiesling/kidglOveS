@@ -258,7 +258,7 @@ def start_over():
     """The grown-ups' menu forgets where a game was left, after asking, and nothing else."""
     c = Card("over")
     n = "Forest Walk (Demo).gb"
-    menu = PARENT + "press DOWN\n" * 7 + "shot menu.ppm\npress A\nwait 3\n"
+    menu = PARENT + "press DOWN\n" * 8 + "shot menu.ppm\npress A\nwait 3\n"
     c.run(menu + "shot none.ppm\npress A\npress DOWN\npress B\nwait 3\npress B\nwait 5")          # nothing to choose from
     c.run("wait 5\n" + goto(n) + "press A\nwait 200\npress MENU\nwait 5\npress RIGHT\npress A\nwait 60\npress MENU\nwait 5")
     srm, before = c.dir / f"Saves/{n}.srm", c.saves()
@@ -296,7 +296,7 @@ def daily_limit():
     (c.dir / "Saves").mkdir()
     (c.dir / "Saves/state.txt").write_text("day 20261231 used 850 bonus 0 pass 0 volume 50 seen 0\n")
     c.run("wait 5\nshot shelf.ppm\npress A\nwait 600\nshot countdown.ppm\nwait 2700\nshot over.ppm\n"
-          "press B\nwait 3\npress A\nwait 60\nshot still.ppm\n" + PARENT + "shot menu.ppm\npress A\nwait 3\npress B\nwait 5\n"
+          "press B\nwait 3\npress A\nwait 60\nshot still.ppm\n" + PARENT + "press DOWN\nshot menu.ppm\npress A\nwait 3\npress B\nwait 5\n"
           "press A\nwait 120\nshot again.ppm\npress MENU\nwait 5")
     s = c.state()
     assert 900 <= s["used"] <= 910 and s["bonus"] >= 900, s
@@ -316,7 +316,7 @@ def bedtime():
     assert c.pixel("refused.ppm", 320, 440) == c.pixel("bed.ppm", 320, 440) or near(c.pixel("refused.ppm", 10, 470), c.pixel("bed.ppm", 10, 470), 3)
     return c
 
-GLOVES_OFF = PARENT + "press UP\npress UP\npress A\nwait 70\n"       # the last but one in the menu, and the glove coming off
+GLOVES_OFF = PARENT + "press A\nwait 70\n"       # the first in the menu, and the glove coming off
 
 def gloves_off():
     """A grown-up gets every game, no limits and saves of their own. The kids' things stay as they were."""
@@ -357,7 +357,7 @@ def gloves_off():
 def glove_comes_off():
     """The mitten is pulled off in less than a second, and a button skips it."""
     c = Card("glove", roms=False)
-    menu = PARENT + "press UP\npress UP\nshot menu.ppm\npress A\n"
+    menu = PARENT + "shot menu.ppm\npress A\n"
     c.run(menu + "wait 12\nshot up.ppm\nwait 14\nshot off.ppm\nwait 8\nshot bare.ppm\nwait 30\nshot list.ppm\nwait 60\nshot later.ppm")
     assert near(c.pixel("up.ppm", 320, 170), (0xef, 0x53, 0x50)) and c.pixel("up.ppm", 5, 470) == c.pixel("menu.ppm", 5, 470), "no mitten over the menu"
     assert near(c.pixel("bare.ppm", 320, 290), (0xf6, 0xe9, 0xdc)), f"no hand: {c.pixel('bare.ppm', 320, 290)}"
@@ -399,7 +399,7 @@ def wrong_pin():
 
 def parent_settings():
     c = Card("parent")
-    c.run(PARENT + "press DOWN\npress RIGHT\npress RIGHT\n"            # 30 minutes
+    c.run(PARENT + "press DOWN\npress DOWN\npress RIGHT\npress RIGHT\n"            # 30 minutes
           "press DOWN\npress RIGHT\npress RIGHT\n"                     # bedtime 5:15 pm
           "press DOWN\npress DOWN\npress LEFT\npress LEFT\n"           # volume 50
           "press DOWN\npress DOWN\npress A\nwait 3\npress DOWN\npress A\nwait 2\nshot hide.ppm\npress B\nwait 2\n"
@@ -414,7 +414,7 @@ def parent_settings():
 def all_games():
     """X takes every game off the shelf, and puts them all back when none is left."""
     c = Card("all")
-    menu = PARENT + "press DOWN\n" * 6 + "press A\nwait 3\n"
+    menu = PARENT + "press DOWN\n" * 7 + "press A\nwait 3\n"
     hidden = lambda: (c.dir / "settings.ini").read_text().count("hide=")
     c.run(menu + "press DOWN\npress A\npress X\nwait 2\nshot none.ppm\npress B\nwait 2\npress B\nwait 5\nshot empty.ppm\n"
           "press DOWN\npress RIGHT\npress R1\npress A\nwait 30")       # nothing to start
@@ -434,7 +434,7 @@ def find_games():
     for n in ("Pokémon - Red.gb", "Other.gb"): (g / n).write_bytes(b"x")
     ini = c.dir / "settings.ini"
     order = ["builtin/2048"] + [f"Game {i:02}.nes" for i in range(30)] + ["Other.gb", "Pokémon - Red.gb"]
-    menu, leave = PARENT + "press DOWN\n" * 6 + "press A\nwait 3\n", "\npress B\nwait 2\npress B\nwait 5"
+    menu, leave = PARENT + "press DOWN\n" * 7 + "press A\nwait 3\n", "\npress B\nwait 2\npress B\nwait 5"
     def hidden(script, before=()):
         ini.write_text("pin=5555\n" + "".join(f"hide={n}\n" for n in before))
         c.run(menu + script + leave)
@@ -495,7 +495,7 @@ def console_marks():
     g = c.dir / "Games"
     for n in ("2048", "A Cat", "B Dog"): png(g / f"{n}.png", (255, 255, 0))
     for n in ("A Cat.nes", "B Dog.sfc"): (g / n).write_bytes(b"x")
-    c.run("wait 5\nshot marks.ppm\n" + PARENT + "press DOWN\n" * 6 + "press A\nwait 3\nshot list.ppm")
+    c.run("wait 5\nshot marks.ppm\n" + PARENT + "press DOWN\n" * 7 + "press A\nwait 3\nshot list.ppm")
     def dark(i):                                                       # how wide the mark is, along its lower edge
         return sum(sum(c.pixel("marks.ppm", 26 + i * 204 + x, 92 + 135 - 10)) < 300 for x in range(180))
     assert dark(0) == 0 and 15 < dark(1) < dark(2) < 80, [dark(i) for i in range(3)]
@@ -596,7 +596,7 @@ def second_card():
     for d in (c.second, g2, g2 / "Sub"): d.chmod(0o555)
     try:
         # 2048, A Cat and Trip are on the shelf; the first in the grown-ups' list is hidden and shown again, which saves
-        change = PARENT + "press DOWN\n" * 6 + "press A\nwait 3\npress A\npress A\nwait 2\npress B\nwait 2\npress B\nwait 5\n"
+        change = PARENT + "press DOWN\n" * 7 + "press A\nwait 3\npress A\npress A\nwait 2\npress B\nwait 2\npress B\nwait 5\n"
         c.run("wait 5\n" + change, KG_LIST="1")
         assert games() == ["A Cat.nes", "B Dog.nes", "Sub/Hop.gbc", "Trip.m3u", "builtin/2048"], games()
         two, c.second = c.second, c.dir / ".nothing here"               # taken out, and a setting changed
@@ -629,11 +629,11 @@ def usb_copy():
     new = c.dir / ".new"
     def copied(): new.mkdir(); (new / "New.nes").write_bytes(b"y"); png(new / "New.png", (0, 255, 0))
     env = dict(KG_USB_FROM=str(new), KG_USB_TO=str(c.second / "New"))
-    menu = PARENT + "press DOWN\n" * 8
+    menu = PARENT + "press DOWN\n" * 9
     tile = lambda shot, i: c.pixel(shot, 26 + i * 204 + 90, 92 + 60)
     # Old is put back on the shelf first: the new search must not hide it again. Then plugged in, copied, ejected.
     copied()
-    c.run("wait 5\n" + PARENT + "press DOWN\n" * 6 + "press A\nwait 3\npress DOWN\npress A\npress B\nwait 2\npress DOWN\npress DOWN\nshot menu.ppm\n"
+    c.run("wait 5\n" + PARENT + "press DOWN\n" * 7 + "press A\nwait 3\npress DOWN\npress A\npress B\nwait 2\npress DOWN\npress DOWN\nshot menu.ppm\n"
           "press A\nwait 5\nshot plug.ppm\nusb connected\nwait 40000\nshot connected.ppm\nusb ejected\nwait 5\nshot back.ppm\npress B\nwait 5\nshot shelf.ppm", **env)
     assert c.log.count("usb: shared") == c.log.count("usb: stopped") == 1, c.log
     assert "hide=" not in (c.dir / "settings.ini").read_text()
