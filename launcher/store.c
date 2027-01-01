@@ -265,13 +265,13 @@ static int parse_time(const char *s)
     return sscanf(s, "%d:%d", &h, &m) == 2 ? clamp(h * 60 + m, 0, 1439) : 0;
 }
 
-static char *hidden;                        /* "\nid\nid\n" */
+static char *hidden, *favorites;            /* "\nid\nid\n" */
 
-static bool is_hidden(const char *id)
+static char *id_find(char *ids, const char *id)        /* where the line break before it is */
 {
     char k[300];
     snprintf(k, sizeof k, "\n%s\n", id);
-    return hidden && strstr(hidden, k);
+    return ids ? strstr(ids, k) : NULL;
 }
 
 static void settings_load(void)
@@ -478,7 +478,7 @@ static void add_game(const char *id, const char *name, const System *s, int wher
     snprintf(g->name, sizeof g->name, "%s", name);
     g->sys = s;
     g->place = where;
-    g->hidden = is_hidden(id);
+    g->hidden = id_find(hidden, id);
     g->looked = false;
 }
 
@@ -627,6 +627,7 @@ static void to_front(const char *id, int place)
     }
 }
 
+#define RECENT 6
 static int recent_read(char ids[RECENT][256])
 {
     char p[300], *save;
@@ -647,12 +648,41 @@ static void library_sort(void)
     if (!gloves_off) for (int i = recent_read(ids) - 1; i >= 0; i--) to_front(ids[i], 0);
 }
 
-int library_recent(int list[RECENT])
+/* ---- favorites: one id on each line, also of games that aren't here now: the second card may be back tomorrow ---- */
+static void favorites_load(void)
 {
-    char ids[RECENT][256];
-    int n = 0, k = recent_read(ids);
-    for (int i = 0; i < k; i++)
-        for (int j = 0; j < ngames; j++) if (!strcmp(games[j].id, ids[i])) { list[n++] = j; break; }
+    char p[300], *save;
+    size_t n;
+    snprintf(p, sizeof p, "%s/favorites.txt", saves());
+    char *d = (char *)file_read(p, &n, 1 << 20);
+    free(favorites);
+    char *dst = favorites = calloc(1, d ? n + 3 : 3);
+    *dst++ = '\n';
+    for (char *l = d ? strtok_r(d, "\r\n", &save) : NULL; l; l = strtok_r(NULL, "\r\n", &save)) dst += sprintf(dst, "%s\n", l);
+    free(d);
+}
+
+bool favorite(const Game *g) { return id_find(favorites, g->id); }
+
+void favorite_switch(const Game *g)
+{
+    char p[300], *was = id_find(favorites, g->id);
+    size_t n = strlen(favorites), len = strlen(g->id) + 1;
+    if (was) memmove(was, was + len, n - (was - favorites) - len + 1);
+    else {
+        char *more = realloc(favorites, n + len + 1);
+        if (!more) return;
+        favorites = more;
+        sprintf(favorites + n, "%s\n", g->id);
+    }
+    snprintf(p, sizeof p, "%s/favorites.txt", saves());
+    file_save(p, favorites + 1, strlen(favorites + 1), true);
+}
+
+int favorites_list(int *list)
+{
+    int n = 0;
+    for (int i = 0; i < ngames; i++) if (favorite(&games[i])) list[n++] = i;
     return n;
 }
 
@@ -663,6 +693,7 @@ void gloves_take(bool off)
     mkdir(saves(), 0755);
     repair(saves());
     state_load();
+    if (off) favorites_load();
     library_sort();
 }
 
@@ -683,14 +714,15 @@ void library_scan(void)
 void library_played(const Game *g)
 {
     char ids[RECENT][256], out[RECENT * 260], p[300], id[256];
-    int k = recent_read(ids), most = gloves_off ? RECENT : 6;
+    if (gloves_off) return;
+    int k = recent_read(ids);
     snprintf(id, sizeof id, "%s", g->id);
     int n = snprintf(out, sizeof out, "%s\n", id), kept = 1;
-    for (int i = 0; i < k && kept < most; i++)
+    for (int i = 0; i < k && kept < RECENT; i++)
         if (strcmp(ids[i], id)) { n += snprintf(out + n, sizeof out - n, "%s\n", ids[i]); kept++; }
     snprintf(p, sizeof p, "%s/recent.txt", saves());
     file_save_plain(p, out, n);
-    if (!gloves_off) to_front(id, 0);
+    to_front(id, 0);
 }
 
 void save_path(const Game *g, const char *ext, char out[512])

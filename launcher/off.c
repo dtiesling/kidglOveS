@@ -4,6 +4,7 @@
 #include "plat.h"
 #include "screens.h"
 #include "store.h"
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -18,8 +19,8 @@
 #define PIC_H 144
 #define PIC_AFTER 120                      /* ms on a game before its picture is loaded, to keep scrolling quick */
 
-/* ---- tabs: what was played last, everything, and each console there are games for ---- */
-enum { RECENTLY, ALL, CONSOLES };
+/* ---- tabs: the favorites, everything, and each console there are games for ---- */
+enum { FAVORITES, ALL, CONSOLES };
 static const System *tab_sys[64];
 static int ntabs, tab;
 static int *list, n, at, top;              /* places in games[] of what the tab lists */
@@ -42,23 +43,46 @@ static void tabs_build(void)
     qsort(tab_sys + CONSOLES, ntabs - CONSOLES, sizeof *tab_sys, by_label);
 }
 
-static const char *tab_name(int i) { return i == RECENTLY ? "Recent" : i == ALL ? "All" : tab_sys[i]->mark; }
+static const char *tab_name(int i) { return i == FAVORITES ? "Favorites" : i == ALL ? "All" : tab_sys[i]->mark; }
 
 static void list_build(void)
 {
     find.sys = tab < CONSOLES ? NULL : tab_sys[tab];
-    n = tab == RECENTLY ? library_recent(list) : find_games(&find, list);
+    n = tab == FAVORITES ? favorites_list(list) : find_games(&find, list);
     at = top = 0;
 }
 
 static void tab_go(int to)
 {
     tab = (to + ntabs) % ntabs;
-    if (tab == RECENTLY) find.name[0] = 0;
+    if (tab == FAVORITES) find.name[0] = 0;
     list_build();
 }
 
+/* On or off for the chosen game. On their own tab it is gone at once, and the next one is chosen. */
+static void favorite_press(void)
+{
+    favorite_switch(&games[list[at]]);
+    if (tab != FAVORITES) return;
+    n = favorites_list(list);
+    if (at >= n) at = n ? n - 1 : 0;
+    if (top > n - ROWS) top = n > ROWS ? n - ROWS : 0;
+}
+
 /* ---- drawing ---- */
+static void draw_star(float cx, float cy, float r, Px c)
+{
+    for (int y = cy - r - 1; y <= cy + r + 1; y++)
+        for (int x = cx - r - 1; x <= cx + r + 1; x++) {
+            float dx = x + 0.5f - cx, dy = y + 0.5f - cy, step = 2 * (float)M_PI / 5;
+            float a = fabsf(remainderf(atan2f(dx, -dy), step)), l = hypotf(dx, dy);     /* as if in the upper point */
+            /* how far outside the side from the tip at r down to the notch, half as far out */
+            float ix = r * 0.5f * sinf(step / 2), iy = r * 0.5f * cosf(step / 2), ex = ix, ey = iy - r;
+            float d = (l * sinf(a) * -ey + (l * cosf(a) - r) * ex) / hypotf(ex, ey);
+            if (d < 0.5f) ui_put(x, y, c, d < -0.5f ? 255 : (int)((0.5f - d) * 255));
+        }
+}
+
 static void draw_tabs(void)
 {
     const Theme *c = theme();
@@ -121,6 +145,10 @@ static void draw(void)
             ui_text(20 + LIST_W - 10, y + 6, g->sys->mark, 16, i == at ? C_WHITE : c->soft, 1, 0);
             room -= 66;
         }
+        if (tab != FAVORITES && favorite(g)) {
+            draw_star(30 + room - 8, y + ROW_H / 2, 8, i == at ? C_WHITE : c->accent);
+            room -= 24;
+        }
         ui_text(30, y + 3, g->name, 21, i == at ? C_WHITE : c->ink, -1, room);
     }
     if (n > ROWS) {                        /* how far down the list this is */
@@ -128,11 +156,15 @@ static void draw(void)
         ui_box(404, LIST_Y + (all - h) * top / (n - ROWS), 4, h, 2, c->soft, 255);
     }
     if (n) draw_details(&games[list[at]]);
-    else ui_text(W / 2, 220, tab == RECENTLY ? "Nothing played yet" : "No games like that", 26, c->on_soft, 0, 0);
+    else ui_text(W / 2, 220, tab == FAVORITES ? "No favorites yet" : "No games like that", 26, c->on_soft, 0, 0);
+    if (!n && tab == FAVORITES) ui_text(W / 2, 256, "Press X on a game to add it", 20, c->on_soft, 0, 0);
     int x = 20;
-    if (n) x = screen_button(x, 447, "A", "Play");
+    if (n) {
+        x = screen_button(x, 447, "A", "Play");
+        x = screen_button(x, 447, "X", favorite(&games[list[at]]) ? "Unfavorite" : "Favorite");
+    }
     x = screen_button(x, 447, "Y", "Search");
-    if (find.name[0]) x = screen_button(x, 447, "B", "Clear search");
+    if (find.name[0]) x = screen_button(x, 447, "B", "Clear");
     screen_button(x, 447, "START", "Options");
 }
 
@@ -191,7 +223,6 @@ static bool play(const Game *g)
     if (!screen_ready(g->sys)) return false;
     ui_dim(120);
     plat_present(true);
-    library_played(g);
     state_save(false);
     GameEnd e = game_play(g);
     if (e == GAME_LOW_BATTERY) screen_goodbye("The battery is empty");
@@ -243,7 +274,7 @@ static bool run(void)
             redraw = true;
         } else if (k & K_Y) {
             type_name(&find, list);        /* borrows the list */
-            tab_go(tab == RECENTLY && find.name[0] ? ALL : tab);
+            tab_go(tab == FAVORITES && find.name[0] ? ALL : tab);
             redraw = true;
         } else if ((k & K_B) && find.name[0]) {
             find.name[0] = 0;
@@ -257,9 +288,9 @@ static bool run(void)
             if ((held & K_DOWN) && at < n - 1) at++;
             if ((k | held) & K_LEFT) at = at > ROWS ? at - ROWS : 0;
             if ((k | held) & K_RIGHT) at = at + ROWS < n ? at + ROWS : n - 1;
-            if (k & K_A) {
+            if (k & K_X) { favorite_press(); redraw = true; }
+            else if (k & K_A) {
                 if (play(&games[list[at]])) return true;
-                if (tab == RECENTLY) list_build();     /* it is the first one now */
                 pic_drop();                            /* and may look different */
                 quiet_since = plat_ms();
                 redraw = true;
@@ -288,11 +319,11 @@ static bool run(void)
 
 bool off_run(void)
 {
-    list = malloc((ngames + RECENT) * sizeof *list);
+    list = malloc(ngames * sizeof *list);
     if (!list) return false;
     find = (Find){ 0 };
     tabs_build();
-    tab_go(RECENTLY);
+    tab_go(FAVORITES);
     if (!n) tab_go(ALL);
     static Px before[W * H], after[W * H];             /* what is on screen now, and the list */
     memcpy(before, fb, sizeof fb);
