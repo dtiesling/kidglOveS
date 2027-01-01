@@ -7,6 +7,9 @@ On Linux, with the [usual Buildroot tools](https://buildroot.org/downloads/manua
     make check      # plays through the launcher on this computer (set KG_CORES)
     make qemu       # boots the finished image in QEMU and uses it
 
+That is for the RG35XX Pro. For the R36S, say so each time: `make BOARD=r36s`, `make BOARD=r36s qemu`. Its image is in
+`build/output-r36s/images`, and it can only be built on an x86-64 computer.
+
 What was compiled once is kept in `build/ccache` (2 GB at most), so building again in a new output folder is
 much faster than the first time.
 
@@ -19,10 +22,15 @@ in [.claude/skills/release](../.claude/skills/release/SKILL.md).
 | Where | What |
 |---|---|
 | `launcher/` | The shelf, the grown-ups' menu and the game player: one C program, no GPU, no toolkit |
-| `os/board/rg35xxpro/` | Kernel and bootloader configuration, patches, start-up scripts, image layout |
-| `os/package/` | Buildroot packages for the emulators, button driver and launcher |
+| `os/board/rg35xxpro/`, `os/board/r36s/` | Kernel and bootloader configuration, patches, image layout for each handheld |
+| `os/board/common/` | Start-up scripts and whatever else is the same on all of them |
+| `os/package/` | Buildroot packages for the emulators, button driver, launcher and the bootloader of the R36S |
 | `tests/qemu.py` | End-to-end test of the image |
 | `site/` | The website, plain HTML. Changes on `main` are published by themselves. To see it here: `python3 -m http.server -d site` |
+
+On the R36S, U-Boot runs `os/board/r36s/boot.ini`, which picks the device tree for the screen. Those are in
+`os/board/r36s/dts`, one for each. To add a screen, translate `panel-init-sequence` and the timings of its original device
+tree into another one of these, and give it a button in `boot.ini`.
 
 The finished image is `build/output/images/kidgloves-rg35xxpro.img.gz`. To install it, follow the
 [README](../README.md#install).

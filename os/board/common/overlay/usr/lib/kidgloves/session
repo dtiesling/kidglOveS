@@ -18,7 +18,11 @@ fi
 echo "launcher stopped with status $status" >>/tmp/launcher.log
 dmesg | tail -n 60 >> /games/Logs/launcher.txt 2>/dev/null
 sync
-# The red light says "look in Logs" when it won't stay up.
+# The red light says "look in Logs" when it won't stay up. The R36S has only a blue one, which then beats.
 echo x >> /tmp/restarts
-[ $(wc -l < /tmp/restarts) -gt 5 ] && { for l in /sys/class/leds/red*; do echo 1 > $l/brightness; done; sleep 10; }
+[ $(wc -l < /tmp/restarts) -gt 5 ] && {
+	for l in /sys/class/leds/red*; do echo 1 > $l/brightness; done
+	for l in /sys/class/leds/blue*; do echo heartbeat > $l/trigger; done
+	sleep 10
+}
 sleep 1

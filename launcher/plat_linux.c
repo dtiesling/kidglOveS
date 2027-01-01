@@ -214,6 +214,8 @@ static bool first_in(const char *dir, char *out, size_t n)
 #define MAX_DEV 16
 static struct { int fd, num; unsigned held; int lo[2], hi[2]; } dev[MAX_DEV];
 static int ndev;
+static bool headphones;
+static void sound_route(void);
 unsigned keys_held;
 
 static const struct { int code; unsigned key; } keymap[] = {
@@ -251,8 +253,10 @@ static void scan_devices(void)
             dev[ndev].hi[a] = mid + reach;
         }
         unsigned char sw[SW_MAX / 8 + 1] = {0};
-        if (ioctl(fd, EVIOCGSW(sizeof sw), sw) >= 0 && sw[SW_HEADPHONE_INSERT / 8] >> SW_HEADPHONE_INSERT % 8 & 1)
+        if (ioctl(fd, EVIOCGSW(sizeof sw), sw) >= 0 && sw[SW_HEADPHONE_INSERT / 8] >> SW_HEADPHONE_INSERT % 8 & 1) {
             printf("headphones: in\n");
+            headphones = true;
+        }
         ndev++;
     }
 }
@@ -308,7 +312,9 @@ unsigned plat_poll(void)
             } else if (e.type == EV_ABS && (e.code == ABS_X || e.code == ABS_Y)) {
                 stick_moved(i, e.code - ABS_X, e.value);
             } else if (e.type == EV_SW && e.code == SW_HEADPHONE_INSERT) {
-                printf("headphones: %s\n", e.value ? "in" : "out");      /* for the log only */
+                headphones = e.value;
+                printf("headphones: %s\n", headphones ? "in" : "out");
+                sound_route();
             } else if (e.type == EV_SYN && e.code == SYN_DROPPED) resync(i);
         }
         if (r < 0 && errno == ENODEV) {
@@ -335,7 +341,7 @@ static void mixer_setup(void)
     if (snd_mixer_attach(m, "hw:0") == 0 && snd_mixer_selem_register(m, NULL, NULL) == 0 && snd_mixer_load(m) == 0)
         for (snd_mixer_elem_t *e = snd_mixer_first_elem(m); e; e = snd_mixer_elem_next(e)) {
             const char *n = snd_mixer_selem_get_name(e);
-            int pct = !strcmp(n, "DAC") ? 100 : !strcmp(n, "Line Out") ? 85 : -1;   /* the kernel switches "Speaker" with the headphone jack */
+            int pct = !strcmp(n, "DAC") || !strcmp(n, "Master") ? 100 : !strcmp(n, "Line Out") ? 85 : -1;
             if (pct < 0) continue;
             long lo, hi;
             if (snd_mixer_selem_has_playback_volume(e) && !snd_mixer_selem_get_playback_volume_range(e, &lo, &hi))
@@ -345,9 +351,28 @@ static void mixer_setup(void)
     snd_mixer_close(m);
 }
 
+/* The RG35XX Pro's kernel switches the speaker with the headphone jack. The R36S has one output for both,
+ * which has to be told where to go. Its names are the chip's: the speaker hangs on "HP" (0), the jack on "SPK" (1). */
+static void sound_route(void)
+{
+    snd_ctl_t *c;
+    snd_ctl_elem_value_t *v;
+    if (snd_ctl_open(&c, "hw:0", 0) < 0) return;
+    snd_ctl_elem_value_alloca(&v);
+    snd_ctl_elem_value_set_interface(v, SND_CTL_ELEM_IFACE_MIXER);
+    snd_ctl_elem_value_set_name(v, "Playback Mux");
+    if (snd_ctl_elem_read(c, v) >= 0) {                     /* the others don't have it */
+        snd_ctl_elem_value_set_enumerated(v, 0, headphones);
+        int err = snd_ctl_elem_write(c, v);
+        if (err < 0) printf("sound: can't switch to the %s: %s\n", headphones ? "headphones" : "speaker", snd_strerror(err));
+    }
+    snd_ctl_close(c);
+}
+
 bool plat_audio_open(void)
 {
     mixer_setup();
+    sound_route();
     int err = snd_pcm_open(&pcm, "plughw:0,0", SND_PCM_STREAM_PLAYBACK, 0);
     if (!err) err = snd_pcm_set_params(pcm, SND_PCM_FORMAT_S16_LE, SND_PCM_ACCESS_RW_INTERLEAVED, 2, AUDIO_RATE, 1, 64000);
     if (err < 0) {

@@ -1,27 +1,29 @@
 #!/usr/bin/env python3
 """Boot the finished SD card image in QEMU and use it like a parent and a child would.
 The kernel, the system and the card are the real ones. The board is not: this says nothing
-about the H700's bootloader, panel, buttons, sound or battery."""
+about the bootloader, panel, buttons, sound or battery."""
 import json, os, shutil, socket, subprocess, sys, tempfile, time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "launcher/tests"))
 import make_roms
-IMAGES = Path(sys.argv[1]).resolve()
+IMAGE = Path(sys.argv[1]).resolve()
+IMAGES = IMAGE.parent
+R36S = IMAGE.name == "kidgloves-r36s.img"
 SHOTS = Path(os.environ.get("KG_SHOTS") or tempfile.mkdtemp(prefix="kg-qemu-"))
 WORK = Path(tempfile.mkdtemp(prefix="kg-vm-"))
 CARD = WORK / "card.img"
 
 class VM:
-    def __init__(self, name, second=None):
+    def __init__(self, name, second=None, args=""):
         self.name = name
         self.log = open(SHOTS / f"{name}-serial.txt", "w")
         sock = WORK / f"{name}.qmp"
-        self.p = subprocess.Popen(["qemu-system-aarch64", "-M", "virt", "-cpu", "cortex-a53", "-smp", "4", "-m", "1G",
+        self.p = subprocess.Popen(["qemu-system-aarch64", "-M", "virt", "-cpu", "cortex-a35" if R36S else "cortex-a53", "-smp", "4", "-m", "1G",
             "-display", "none", "-serial", "stdio", "-monitor", "none", "-qmp", f"unix:{sock},server=on,wait=off",
             "-kernel", str(IMAGES / "Image"), "-initrd", str(IMAGES / "system.zst"),
-            "-append", "console=ttyAMA0 loglevel=4 vt.global_cursor_default=0 panic=-1", "-no-reboot",
+            "-append", "console=ttyAMA0 loglevel=4 vt.global_cursor_default=0 panic=-1 " + args, "-no-reboot",
             "-global", "virtio-mmio.force-legacy=false",
             "-drive", f"if=none,id=card,format=raw,file={CARD}", "-device", "virtio-blk-device,drive=card",
             "-device", "virtio-gpu-device,xres=640,yres=480", "-device", "virtio-keyboard-device",
@@ -81,6 +83,25 @@ def part2():
 def mtools(cmd, *a):
     return subprocess.check_output([cmd, "-i", f"{CARD}@@{part2()}", *a], text=True, errors="replace")
 
+def boot_partition(cmd, *a):
+    """The same for the partition with the system"""
+    with open(CARD, "rb") as f: start = int.from_bytes(f.read(512)[454:458], "little") * 512
+    return subprocess.check_output([cmd, "-i", f"{CARD}@@{start}", *a], text=True, errors="replace")
+
+def r36s_card():
+    """What the R36S looks for before there is a system: nothing here can run it, but it has to be in its place."""
+    with open(CARD, "rb") as f:
+        for sector, magic in (16384, b"LOADER  "), (24576, b"BL3X"):
+            f.seek(sector * 512)
+            assert f.read(len(magic)) == magic, f"nothing for the bootloader in sector {sector}"
+    files = boot_partition("mdir", "-/", "-b", "::")
+    script = boot_partition("mtype", "::boot.ini")
+    assert script.startswith("ODROIDGOA-UBOOT-CONFIG\n")
+    for f in ("Image", "system.zst", "screen.txt", *(f"screens/screen{n}.dtb" for n in range(1, 9))):
+        assert f"::/{f}\n" in files, f"{f} is missing:\n{files}"
+    for n in range(1, 9): assert f"setenv picked {n};" in script
+    assert boot_partition("mtype", "::screen.txt") == "screen=1\n"
+
 def turn_off(vm):
     vm.key("ret", "shift_r", ms=2500, wait=1)
     for _ in range(4): vm.key("x")
@@ -89,8 +110,11 @@ def turn_off(vm):
 
 try:
     t0 = time.time()
-    shutil.copy(IMAGES / "kidgloves-rg35xxpro.img", CARD)
+    shutil.copy(IMAGE, CARD)
     os.truncate(CARD, 2 << 30)                              # as if written to a 2 GB card
+    if R36S:
+        r36s_card()
+        print("ok    bootloader, boot script and all screens are on the card")
     vm = VM("first")
     vm.until("the games", 40, 150, TILE_2048, 90, "shelf")
     print(f"ok    first start: straight to the games after {time.time() - t0:.0f} s")
@@ -111,7 +135,7 @@ try:
     rom = WORK / "Colour Hop.gbc"; rom.write_bytes(make_roms.gb(True))
     gba = WORK / "Orange Orchard.gba"; gba.write_bytes(make_roms.gba())
     mtools("mcopy", str(rom), "::Games/"); mtools("mmd", "::My GBA"); mtools("mcopy", str(gba), "::My GBA/")     # any folder will do
-    t0 = time.time(); vm = VM("second")
+    t0 = time.time(); vm = VM("second", args="kidgloves.screen=3" if R36S else "kidgloves.screen=")
     vm.until("the games", 116, 135, PAPER, 90, "shelf")
     print(f"ok    second start: shelf after {time.time() - t0:.0f} s")
     vm.key("right"); vm.key("x"); vm.until("green game", 320, 240, (0, 255, 0), 15, "gbc")
@@ -132,6 +156,9 @@ try:
     assert not any(l.endswith((".new", ".old", ".REC")) for l in mtools("mdir", "-/", "-b", "::").split("\n"))
     assert "TROUBLE" not in log and "first start" not in log
     print("ok    power cut: card repaired, nothing lost")
+    if R36S:
+        assert boot_partition("mtype", "::screen.txt") == "screen=3\n"     # from the second start, and the third left it alone
+        print("ok    the screen that was picked is remembered")
 
     # a second card, with a small partition in front as a Mac makes it
     two = WORK / "two.img"

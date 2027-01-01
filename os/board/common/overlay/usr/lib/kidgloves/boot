@@ -22,6 +22,21 @@ for try in $(seq 300); do
 done
 stamp "card found: $boot"
 
+# The R36S comes with different screens. A number here means that one was picked with the buttons at
+# start-up, and that the kernel runs with it: remember it for the next start. See board/r36s/boot.ini.
+screen=
+for word in $(cat /proc/cmdline); do
+	case $word in kidgloves.screen=[1-9]) screen=${word#*=} ;; esac
+done
+if [ -n "$screen" ] && [ -n "$boot" ]; then
+	stamp "screen $screen was picked"
+	mkdir -p /tmp/boot
+	if mount -t vfat "$boot" /tmp/boot; then
+		[ "$(cat /tmp/boot/screen.txt)" = "screen=$screen" ] || echo "screen=$screen" > /tmp/boot/screen.txt
+		umount /tmp/boot
+	fi
+fi
+
 byte() { dd if="$1" bs=1 skip="$2" count=1 2>/dev/null | hexdump -e '1/1 "%d"'; }
 
 setup_card() {

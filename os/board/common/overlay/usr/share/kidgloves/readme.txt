@@ -77,6 +77,11 @@ SAVES    happen by themselves. MENU goes back to the games.
          from the beginning, choose "Start a game over" in the
          grown-ups' menu.
 
+R36S     MENU is the button marked FN. If the screen stays dark, turn it
+         off, then hold R1 and one of UP RIGHT DOWN LEFT X A B Y while
+         turning it on, until one of them shows a picture. It remembers
+         the last one.
+
 EJECT    Always eject KIDGLOVES and KGBOOT in Finder before taking the
          card out. KGBOOT is the system: leave it as it is.
          If macOS offers to initialize the card, say no.

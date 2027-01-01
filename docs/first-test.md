@@ -1,4 +1,6 @@
-# First test on a real RG35XX Pro
+# First test on a real handheld
+
+This is written for the RG35XX Pro. What is different on an R36S is [at the end](#on-an-r36s).
 
 You need the device, charged, and a spare microSD card (4 GB or more). **The card will be
 erased.** Nothing is written to the device itself or to the card in the second slot. Take the
@@ -77,6 +79,8 @@ in Finder's sidebar, under Locations.
 
 The light tells how far it got:
 
+Only on the RG35XX Pro:
+
 | Light | What it means |
 |---|---|
 | None at all | The bootloader on this card did not start |
@@ -90,6 +94,35 @@ Note the light, its colour, and whether the screen glowed at all.
 
 **If the handheld will not start with the original card either**, a failed start can leave it
 stuck. Hold power for ten seconds or press the small reset button, then try again.
+
+## On an R36S
+
+Nobody has run kidglOveS on a real R36S yet, so everything in the list above is worth trying. Before you start:
+
+- [ ] Put the original card in the computer. A real R36S has `rk3326-r36s-linux.dtb` or `rk3326-r35s-linux.dtb` on it. With
+  `rk3326-evb-lp3-v12-linux.dtb` it is a clone, and this is not for it
+- [ ] Copy that file somewhere: it says which screen the handheld has
+
+Then write `kidgloves-r36s-vX.Y.Z.img.gz` and start as above. TF1 may be marked as the slot for the OS, and TF2 as the one
+for games. If the screen stays dark or is garbled, [pick another one](../README.md#the-screen-of-the-r36s). Also note:
+
+- [ ] Which screen it is, and whether the picture is steady, with the right colours and in the right place
+- [ ] The sound comes out of the speaker, and out of the headphones when they are in. If it is the wrong way round, say so
+- [ ] MENU is the button marked FN
+- [ ] The left stick moves in the right directions
+- [ ] Whether a computer finds the second card with **Copy games by USB**, in the USB socket that is not for charging
+- [ ] The battery symbol makes sense, also right after turning on
+
+If it stays dark with every screen, look at the card:
+
+| What you find | What it means |
+|---|---|
+| KIDGLOVES with `Logs/boot.txt` | The system started and the screen didn't. Send the log and the file from the original card |
+| `screen.txt` on KGBOOT has the number you picked last | The same |
+| Only KGBOOT, no KIDGLOVES | It stopped in the bootloader or early in the kernel. That could be a clone |
+
+With a nearly empty battery the bootloader waits for the charger. With the charger in, it may show a battery
+and wait for the power button.
 
 ## Send back
 

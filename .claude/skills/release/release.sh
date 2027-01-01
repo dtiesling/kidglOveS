@@ -2,10 +2,10 @@
 # Releases kidglOveS. See SKILL.md.
 #   release.sh tag     vX.Y.Z notes.md      commit the notes to main, if they aren't there, and tag main on GitHub
 # .github/workflows/tag.yml runs it. The tag gets .github/workflows/release.yml going, which runs the other two:
-#   release.sh build   vX.Y.Z               build the image from the tag and test it in QEMU
-#   release.sh publish vX.Y.Z               create the GitHub release with the image
+#   release.sh build   vX.Y.Z BOARD         build the image for rg35xxpro or r36s from the tag and test it in QEMU
+#   release.sh publish vX.Y.Z               create the GitHub release with the images
 # The workflow also asks for
-#   release.sh key     vX.Y.Z               print a name for all the tag's image is made of, except the launcher
+#   release.sh key     vX.Y.Z BOARD         print a name for all the tag's image is made of, except the launcher
 set -euo pipefail
 
 die() { echo "release: $*" >&2; exit 1; }
@@ -18,11 +18,17 @@ id='(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)'
 root=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
 work=$root/build
 src=$work/release/src
-out=$work/release/output
 dist=$work/release/$tag
-image=kidgloves-rg35xxpro.img.gz                  # as the build calls it
-asset=kidgloves-rg35xxpro-$tag.img.gz              # as people download it
+boards=(rg35xxpro r36s)
 notes=docs/releases/$tag.md
+
+use_board() {
+	board=$1
+	[[ " ${boards[*]} " == *" $board "* ]] || die "'$board' is not one of: ${boards[*]}"
+	out=$work/release/output-$board
+	image=kidgloves-$board.img.gz                  # as the build calls it
+	asset=kidgloves-$board-$tag.img.gz             # as people download it
+}
 
 has_tag() { git rev-parse -q --verify "refs/tags/$tag" >/dev/null; }
 
@@ -58,13 +64,13 @@ tag() {
 }
 
 # Everything that goes into the image, except the launcher and the version
-key() { git -C "$root" ls-tree "$tag" -- os Makefile .claude/skills/release/release.sh | sha256sum | cut -d' ' -f1; }
+key() { echo "$board-$(git -C "$root" ls-tree "$tag" -- os Makefile .claude/skills/release/release.sh | sha256sum | cut -d' ' -f1)"; }
 
 # Leaves what the next build needs to put only a new launcher in: the installed packages, the marks that say
 # they are done, and the part of the kernel source that tells its version.
 slim() {
 	local dir
-	rm -rf "${out:?}/host" "${out:?}/target" "${out:?}/images/kidgloves-rg35xxpro.img"
+	rm -rf "${out:?}/host" "${out:?}/target" "${out:?}/images/${image%.gz}"
 	for dir in "$out"/build/*/; do
 		case $dir in
 			*/build/linux-[0-9]*)
@@ -85,7 +91,7 @@ build() {
 	# A clean checkout and an empty output folder: Buildroot does not notice changed patches or
 	# configuration in an old one. The downloads, the Buildroot source and ccache are shared with 'make'.
 	# Only if nothing but the launcher can differ from the last build that passed, the rest of that is kept.
-	rm -rf "$dist"
+	rm -f "$dist/$asset" "$dist/$asset.sha256"
 	checkout "$tag"
 	key=$(key)
 	if [ "$(cat "$out/made-from" 2>/dev/null)" = "$key" ]; then
@@ -97,11 +103,11 @@ build() {
 		rm -rf "$out"
 	fi
 
-	make -C "$src" WORK="$work" OUT="$out" image
+	make -C "$src" WORK="$work" OUT="$out" BOARD="$board" image
 	version=$(cat "$out/target/etc/kidgloves-version")
 	[ "$version" = "$tag" ] || die "the image says it is version '$version', not $tag"
 	gzip -t "$out/images/$image"
-	make -C "$src" WORK="$work" OUT="$out" qemu
+	make -C "$src" WORK="$work" OUT="$out" BOARD="$board" qemu
 
 	mkdir -p "$dist"
 	cp "$out/images/$image" "$dist/$asset"
@@ -109,24 +115,28 @@ build() {
 	git worktree remove --force "$src"
 	slim
 	echo "$key" > "$out/made-from"
-	echo "release: $tag is built and tested, not published yet:"
+	echo "release: $tag for $board is built and tested, not published yet:"
 	ls -lh "$dist"
 }
 
 publish() {
-	local flags=()
+	local flags=() files=() b
 	cd "$root"
 	[ -s "$notes" ] || die "no release notes in $notes"
-	(cd "$dist" && sha256sum -c "$asset.sha256") || die "no intact image in $dist; run 'build' first"
+	for b in "${boards[@]}"; do
+		use_board "$b"
+		(cd "$dist" && sha256sum -c "$asset.sha256") || die "no intact image for $b in $dist; run 'build' first"
+		files+=("$dist/$asset" "$dist/$asset.sha256")
+	done
 	case $tag in *-*) flags+=(--prerelease) ;; esac
 	gh release create "$tag" --verify-tag --title "kidglOveS $tag" --notes-file "$notes" \
-		${flags[@]+"${flags[@]}"} "$dist/$asset" "$dist/$asset.sha256"
+		${flags[@]+"${flags[@]}"} "${files[@]}"
 }
 
 case $cmd in
 	tag) tag "${3:-}" ;;
-	build) build ;;
-	key) has_tag || die "no tag $tag here"; key ;;
+	build) use_board "${3:-}"; build ;;
+	key) use_board "${3:-}"; has_tag || die "no tag $tag here"; key ;;
 	publish) publish ;;
 	*) die "use 'tag', 'build' or 'publish'" ;;
 esac
