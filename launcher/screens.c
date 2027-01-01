@@ -13,16 +13,16 @@
 const Theme *theme(void)
 {
     static const Theme kids = { C_INK, C_SOFT, C_WHITE, C_LINE, C_MITTEN, C_INK };
-    static const Theme grown = { 0xe9ebef, 0x9aa3b0, 0x21252c, 0x323842, 0xb5403e, 0x000000 };
+    static const Theme grown = { 0x2f3b46, 0x59616a, 0xf8f5ef, 0xe3ddd3, 0x4d736e, 0x4a4036 };
     return gloves_off ? &grown : &kids;
 }
 
-static void backdrop(void)
+void screen_backdrop(void)
 {
-    if (gloves_off) ui_clear(C_NIGHT, C_NIGHT); else brand_backdrop(false);
+    if (gloves_off) brand_tweed(); else brand_backdrop(false);
 }
 
-static void card(int x, int y, int w, int h, int r)
+void screen_card(int x, int y, int w, int h, int r)
 {
     ui_shadow(x, y + 4, w, h, r, 12, theme()->shadow, 60);
     ui_box(x, y, w, h, r, theme()->panel, 255);
@@ -30,7 +30,7 @@ static void card(int x, int y, int w, int h, int r)
 
 void screen_volume(int percent)
 {
-    card(180, 12, 280, 44, 22);
+    screen_card(180, 12, 280, 44, 22);
     ui_box(200, 29, 7, 10, 2, theme()->ink, 255);                  /* a loudspeaker */
     for (int i = 0; i < 9; i++) ui_box(206 + i, 29 - i * 7 / 8, 1, 10 + i * 7 / 8 * 2, 0, theme()->ink, 255);
     ui_box(228, 28, 212, 12, 6, theme()->line, 255);
@@ -41,7 +41,7 @@ void screen_battery(int x, int y, int percent, bool charging)
 {
     if (percent < 0) return;
     Px c = percent <= BATTERY_LOW && !charging ? C_RED : C_GREEN;
-    card(x - 9, y - 8, 66, 40, 20);
+    screen_card(x - 9, y - 8, 66, 40, 20);
     ui_box(x, y, 44, 24, 7, theme()->ink, 255);
     ui_box(x + 44, y + 7, 4, 10, 2, theme()->ink, 255);
     ui_box(x + 3, y + 3, 38, 18, 5, theme()->panel, 255);
@@ -66,7 +66,7 @@ int screen_button(int x, int y, const char *letter, const char *what)
 /* The top of every grown-ups' screen */
 void screen_heading(const char *title, const char *note)
 {
-    backdrop();
+    screen_backdrop();
     ui_text(28, 10, title, 32, theme()->ink, -1, 430);
     if (note) ui_text(28, 47, note, 21, theme()->soft, -1, 584);
     if (gloves_off) ui_text(W - 28, 16, "Gloves off", 22, theme()->soft, 1, 0);
@@ -75,7 +75,7 @@ void screen_heading(const char *title, const char *note)
 
 void screen_message(const char *big, const char *small, Mood mood)
 {
-    backdrop();
+    screen_backdrop();
     if (gloves_off) {                      /* no faces for grown-ups */
         ui_text(W / 2, 180, big, 36, theme()->ink, 0, 600);
         if (small) ui_text_wrap(W / 2, 234, small, 22, theme()->soft, 0, 560);
@@ -242,7 +242,7 @@ static bool pin_ask(void)
 /* A white card with n rows, step pixels apart */
 void screen_panel(int y, int n, int step)
 {
-    card(20, y - 6, W - 40, n * step + 10, 20);
+    screen_card(20, y - 6, W - 40, n * step + 10, 20);
     for (int i = 1; i < n; i++) ui_box(40, y + i * step - 1, W - 80, 1, 0, theme()->line, 255);
 }
 
@@ -396,7 +396,7 @@ void type_name(Find *f, int *list)
         int n = find_games(f, list), len = strlen(f->name);
         find_note(f, n, note);
         screen_heading("Name", note);
-        card(28, 84, W - 56, 50, 16);
+        screen_card(28, 84, W - 56, 50, 16);
         snprintf(shown, sizeof shown, "%s_", f->name);
         ui_text(46, 93, shown, 30, theme()->ink, -1, 0);
         for (int i = 0; i < KEYS; i++) {

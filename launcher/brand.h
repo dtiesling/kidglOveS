@@ -5,6 +5,7 @@
 typedef enum { HAPPY, SAD, ASLEEP } Mood;
 
 void brand_backdrop(bool night);
+void brand_tweed(void);                    /* the one for grown-ups: fine wool instead of big stitches */
 /* Centred on cx, cy. h: height in pixels. tilt in radians, to wave with. */
 void brand_mitten(float cx, float cy, float h, float tilt, Mood mood);
 /* The name. y is the top of the text, align as for ui_text. */

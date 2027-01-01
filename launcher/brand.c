@@ -30,6 +30,28 @@ void brand_backdrop(bool night)
     memcpy(fb, made[night], sizeof fb);
 }
 
+/* Herringbone: narrow columns of slanting threads, every other one leaning the other way */
+void brand_tweed(void)
+{
+    enum { COL = 16, THREAD = 6 };
+    static Px made[W * H];
+    static bool ready;
+    if (!ready) {
+        ui_clear(0xe9e2d7, 0xd9d3ca);
+        for (int y = 0; y < H; y++)
+            for (int x = 0; x < W; x++) {
+                int in = x % COL, lean = x / COL % 2 ? in : COL - 1 - in;
+                float v = fabsf((y + lean + 0.5f) / THREAD - floorf((y + lean + 0.5f) / THREAD) - 0.5f) * 2;     /* 0: on a thread, 1: between two */
+                unsigned h = (x * 374761393u + y * 668265263u);
+                h = (h ^ h >> 13) * 1274126177u;
+                ui_put(x, y, 0x8f8172, (int)(v * 30) + (in == 0 ? 12 : 0) + (h >> 24) % 10);      /* and a little fluff */
+            }
+        memcpy(made, fb, sizeof fb);
+        ready = true;
+    }
+    memcpy(fb, made, sizeof fb);
+}
+
 /* ---- the mitten ---- */
 /* Distances to shapes, below zero inside. The mitten is 1 high, its middle at 0, 0. */
 static float capsule(float x, float y, float ax, float ay, float bx, float by, float r)

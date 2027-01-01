@@ -9,12 +9,12 @@
 #include <strings.h>
 
 #define ROWS 12
-#define ROW_H 29
+#define ROW_H 28
 #define LIST_Y 92
-#define LIST_W 388
-#define PIC_X 424
-#define PIC_W 196
-#define PIC_H 147
+#define LIST_W 380
+#define PIC_X 427
+#define PIC_W 192
+#define PIC_H 144
 #define PIC_AFTER 120                      /* ms on a game before its picture is loaded, to keep scrolling quick */
 
 /* ---- tabs: what was played last, everything, and each console there are games for ---- */
@@ -82,9 +82,10 @@ static void draw_details(const Game *g)
 {
     const Theme *c = theme();
     int y = LIST_Y;
-    ui_box(PIC_X, y, PIC_W, PIC_H, 6, c->panel, 255);
+    screen_card(PIC_X - 7, y - 7, PIC_W + 14, ROWS * ROW_H + 14, 12);
+    ui_box(PIC_X, y, PIC_W, PIC_H, 6, c->line, 255);
     if (pic.game == list[at] && pic.im.px) ui_image(&pic.im, PIC_X, y, PIC_W, PIC_H, 6);
-    else ui_text(PIC_X + PIC_W / 2, y + 50, *g->sys->mark ? g->sys->mark : g->name, 40, c->line, 0, PIC_W - 20);
+    else ui_text(PIC_X + PIC_W / 2, y + 50, *g->sys->mark ? g->sys->mark : g->name, 40, c->soft, 0, PIC_W - 20);
     y += PIC_H + 12;
     ui_text_wrap(PIC_X, y, g->name, 23, c->ink, -1, PIC_W);
     y += 56;
@@ -101,7 +102,7 @@ static void draw(void)
     char s[64];
     Now now;
     plat_now(&now);
-    ui_clear(C_NIGHT, C_NIGHT);
+    screen_backdrop();
     ui_text(20, 11, "Gloves off", 26, c->ink, -1, 0);
     if (find.name[0]) snprintf(s, sizeof s, "\"%s\": %d", find.name, n);
     else snprintf(s, sizeof s, "%d game%s", n, n == 1 ? "" : "s");
@@ -109,6 +110,7 @@ static void draw(void)
     screen_battery(W - 66, 14, batt, charging);
     if (now.valid) { clock_text(now.minute, s); ui_text(W - 88, 16, s, 20, c->soft, 1, 0); }
     draw_tabs();
+    if (n) screen_card(13, LIST_Y - 7, LIST_W + 14 + (n > ROWS ? 6 : 0), ROWS * ROW_H + 14, 12);
     for (int i = top; i < n && i < top + ROWS; i++) {
         const Game *g = &games[list[i]];
         int y = LIST_Y + (i - top) * ROW_H, room = LIST_W - 20;
@@ -121,7 +123,7 @@ static void draw(void)
     }
     if (n > ROWS) {                        /* how far down the list this is */
         int all = ROWS * ROW_H, h = all * ROWS / n < 16 ? 16 : all * ROWS / n;
-        ui_box(412, LIST_Y + (all - h) * top / (n - ROWS), 4, h, 2, c->line, 255);
+        ui_box(404, LIST_Y + (all - h) * top / (n - ROWS), 4, h, 2, c->soft, 255);
     }
     if (n) draw_details(&games[list[at]]);
     else ui_text(W / 2, 220, tab == RECENTLY ? "Nothing played yet" : "No games like that", 26, c->soft, 0, 0);

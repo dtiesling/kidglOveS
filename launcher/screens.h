@@ -15,12 +15,13 @@
 #define C_SUN 0xffc83d
 #define C_RED 0xd8343c
 #define C_GREEN 0x2fae74
-#define C_NIGHT 0x14171b                   /* the background with gloves off */
 
-/* Colours of whoever's turn it is: the kids' as above, or something quieter with gloves off */
+/* Colours of whoever's turn it is: the kids' as above, or linen, slate and sage with gloves off */
 typedef struct { Px ink, soft, panel, line, accent, shadow; } Theme;
 const Theme *theme(void);
 
+void screen_backdrop(void);
+void screen_card(int x, int y, int w, int h, int r);
 void screen_volume(int percent);                 /* small bar at the top */
 #define NAP_AFTER 180000                   /* ms without a button on the shelf */
 #define BATTERY_LOW 15                     /* percent; red from here on */

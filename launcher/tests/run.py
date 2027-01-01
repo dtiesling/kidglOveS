@@ -332,7 +332,8 @@ def gloves_off():
     at = "press DOWN\n" * sorted(SHELF, key=lambda s: "The Ocean" if s == "Ocean, The.sfc" else s).index(n)
     c.run("wait 5\nshot kids.ppm\n" + GLOVES_OFF + "shot list.ppm\n" + at + "wait 20\nshot chosen.ppm\npress VOLUP\npress A\nwait 2500\nshot game.ppm\npress MENU\nwait 20\nshot after.ppm\n"
           "press L1\nwait 20\nshot recent.ppm\npress START\nwait 3\nshot options.ppm\npress A\nwait 20\nshot back.ppm\npress A\nwait 30\nshot refused.ppm")
-    assert max(c.pixel("list.ppm", 5, 470)) < 50, "not the grown-ups' screen"
+    r, _, b = c.pixel("list.ppm", 5, 470)
+    assert r > b, "not the grown-ups' screen"
     assert (own / "recent.txt").read_text().splitlines() == [n], c.log
     assert not same(), f"the kids' saves changed: {same()}"
     used = lambda d: dict(zip(*[iter((d / "state.txt").read_text().split())] * 2))
