@@ -150,7 +150,7 @@ try:
     vm.key("x"); vm.until("green game from the second card", 320, 240, (0, 255, 0), 15, "zebra")
     vm.key("esc", wait=2)
     # This machine has no port a computer could be plugged into: it has to say so, and the card has to stay ours.
-    vm.key("ret", "shift_r", ms=2500, wait=1)
+    vm.key("ret", "shift_r", ms=2500, wait=8)               # QEMU takes that long over two keys, and the rest queues up
     for _ in range(4): vm.key("x")
     for _ in range(8): vm.key("down")
     vm.key("x", wait=2); vm.shot("usb")
