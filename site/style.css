@@ -73,7 +73,7 @@ footer { margin-top: 6rem; padding-block: 3rem; background: var(--knit), var(--s
 footer p:last-child { margin: 0; }
 
 @media (max-width: 50rem) {
-  nav { gap: .25rem 1rem; font-size: 1rem; }
+  nav { width: 100%; justify-content: space-between; gap: .25rem .5rem; font-size: 1rem; }
   .hero { grid-template-columns: 1fr; gap: 1.5rem; padding-block: 1rem 3rem; }
   .mitten { max-width: 11rem; order: -1; justify-self: start; }
   .feature { grid-template-columns: 1fr; gap: 1.5rem; padding-block: 2.25rem; }
