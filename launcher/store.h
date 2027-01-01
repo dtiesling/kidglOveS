@@ -46,13 +46,19 @@ extern Settings settings;
 extern State state;
 extern Game *games;
 extern int ngames;
+extern bool gloves_off;      /* a grown-up is playing: all games, no limits, and saves of their own. Never so after switching on */
 
 void store_init(const char *root, const char *second);      /* e.g. /games, and /games2 or NULL. There may be nothing in it */
 void settings_save(void);                   /* also saves which games are hidden */
 void state_load(void);
 void state_save(bool background);
+/* Changes between the kids' saves and the grown-ups', with the volume and the games last played that go with them.
+ * The places in games[] change. */
+void gloves_take(bool off);
 void library_scan(void);
-void library_played(const Game *g);         /* move to the front of the shelf */
+void library_played(const Game *g);         /* move to the front of the shelf. With gloves off, games[] stays in name order */
+#define RECENT 12
+int library_recent(int list[RECENT]);       /* places in games[] of those last played. Returns how many */
 
 /* Path of one of a game's files, e.g. save_path(g, "srm", buf) */
 void save_path(const Game *g, const char *ext, char out[512]);
