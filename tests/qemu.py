@@ -134,8 +134,8 @@ try:
     vm = VM("first")
     vm.until("the games", 40, 150, TILE_2048, 90, "shelf")
     print(f"ok    first start: straight to the games after {time.time() - t0:.0f} s")
-    vm.key("x", wait=4); vm.shot("game")
-    vm.key("esc", wait=2); vm.until("the games again", 116, 135, PAPER, 10, "after")
+    vm.key("x", wait=4); vm.until("2048", 320, 470, PAPER, 10, "game")
+    vm.key("esc", wait=2); vm.until("the games again", 40, 150, TILE_2048, 10, "after")
     print("ok    played, MENU went back to the games")
     vm.key("ret", "shift_r", ms=2500, wait=1); vm.shot("pin")
     for _ in range(8): vm.key("x")                          # make the PIN 5555
@@ -152,7 +152,7 @@ try:
     gba = WORK / "Orange Orchard.gba"; gba.write_bytes(make_roms.gba())
     mtools("mcopy", str(rom), "::Games/"); mtools("mmd", "::My GBA"); mtools("mcopy", str(gba), "::My GBA/")     # any folder will do
     t0 = time.time(); vm = VM("second", args="kidgloves.screen=3" if R36S else "kidgloves.screen=")
-    vm.until("the games", 116, 135, PAPER, 90, "shelf")
+    vm.until("the games", 40, 150, TILE_2048, 90, "shelf")
     print(f"ok    second start: shelf after {time.time() - t0:.0f} s")
     vm.key("right"); vm.key("x"); vm.until("green game", 320, 240, (0, 255, 0), 15, "gbc")
     vm.key("esc", wait=2)
