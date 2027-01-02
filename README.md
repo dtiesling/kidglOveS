@@ -134,7 +134,7 @@ Download the image for your handheld and `update_card.py`. With Python 3.8 or ne
    alone: that is the system.
 3. For a cover, add a `.png` or `.jpg` with the same name as the game, such as `Space Cat.png` for
    `Space Cat.gb`. Without one, the handheld takes a picture from the first ten seconds of the game
-   while the shelf is on screen. Once played, the shelf shows where the game was left off.
+   while the shelf is on screen.
 4. Eject both drives before taking the card out.
 
 **More room:** a second microSD card in the **TF2** slot can hold more games. Format it as exFAT or FAT32 and

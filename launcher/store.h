@@ -67,7 +67,7 @@ void save_path(const Game *g, const char *ext, char out[512]);
 /* There is a moment to go on from */
 bool progress_kept(const Game *g);
 /* Next time the game is just switched on. What it saved by itself stays, except for 2048: that is the board. */
-void progress_forget(Game *g);
+void progress_forget(const Game *g);
 /* A folder for emulators that write their saves themselves */
 void saves_folder(const Game *g, char out[512]);
 /* The folder for what "needs" is about. True: all there. If not, *missing is the first that isn't. */
