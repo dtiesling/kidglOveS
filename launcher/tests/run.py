@@ -58,7 +58,7 @@ def one_game(name, color):
         c.run("wait 5\n" + goto(name) + "shot shelf.ppm\npress A\nwait 150\nshot game.ppm\npress MENU\nwait 3\nshot after.ppm")
         assert near(c.pixel("game.ppm"), color), f"{name}: picture is {c.pixel('game.ppm')}\n{c.log}"
         s = c.saves()
-        assert f"{name}.state" in s and f"{name}.pic" in s, s
+        assert f"{name}.state" in s and f"{name}.pic" not in s and f"{name}.photo" not in s, s
         assert f"{name}.loading" not in s
         assert (c.dir / "Saves/recent.txt").read_text().splitlines() == [name]
         assert near(c.pixel("after.ppm", 10, 470), c.pixel("shelf.ppm", 10, 470), 2), "MENU did not go straight to the shelf"
@@ -272,7 +272,7 @@ def start_over():
     at = "press DOWN\n" * (c.dir / "Saves/recent.txt").read_text().splitlines().index(n)
     c.run(menu + at + "press A\npress A\nwait 3\nshot done.ppm\npress A\npress A\npress B\nwait 3\npress B\nwait 3")
     s = c.saves()
-    assert not [x for x in s if x.startswith(n) and x != f"{n}.srm" and not x.endswith(".pic")], s
+    assert not [x for x in s if x.startswith(n) and x != f"{n}.srm"], s
     assert "builtin~2048.state" in s and srm.read_bytes()[0] == first, "touched something else"
     c.run("wait 5\n" + at.replace("DOWN", "RIGHT") + "press A\nwait 200\npress MENU\nwait 5")
     assert "going on" not in c.log and srm.read_bytes()[0] == first + 1, f"was not just switched on\n{c.log}"
@@ -340,7 +340,6 @@ def gloves_off():
     assert f"hide={n}" in (c.dir / "settings.ini").read_text()
     assert c.pixel("back.ppm", 5, 470) == c.pixel("kids.ppm", 5, 470) and max(c.pixel("refused.ppm", 320, 440)) < 250
     if os.path.exists(f"{CORES}/gambatte_libretro.so"):
-        assert near(c.pixel("game.ppm"), c.pixel("after.ppm", 522, 165), 20), "no picture of where it was left"
         assert (own / f"{n}.state").exists() and (own / f"{n}.srm").exists(), c.log
         first = (own / f"{n}.srm").read_bytes()[0]
         # switched off in between: the kids come first again, and the grown-up goes on from the favorites
@@ -538,14 +537,18 @@ def photos():
     c.run("wait 5\npress RIGHT\nwait 150\npress A\nwait 60\npress MENU\nwait 3\nshot played.ppm")
     assert "took its picture" not in c.log and (c.dir / "Saves/recent.txt").read_text() == "A Cat.nes\n", c.log
     shutil.rmtree(c.dir / "Saves")
+    (c.dir / "Saves").mkdir()
+    (c.dir / "Saves/B Dog.nes.pic").write_bytes(b"\0" * 320 * 240 * 2)     # an older version's, of where it was left: doesn't count
     c.run("wait 5\nshot before.ppm\nwait 100\nbackground\nwait 3\nshot after.ppm\nwait 100\nbackground")
     assert not near(at("before.ppm", 2), red) and near(at("after.ppm", 2), red), f"no picture: {at('after.ppm', 2)}\n{c.log}"
     assert near(at("after.ppm", 1), blue), "the cover was replaced"
     assert c.log.count("took its picture") == 1 and int(c.log.split("picture after ")[1].split()[0]) >= 9900, c.log
     assert c.log.count("C Noise.nes: the emulator said no") == 1, "a broken game is tried over and over"
-    assert c.saves() == ["A Cat.nes.tile", "B Dog.nes.pic"], c.saves()
-    c.run("wait 5\nshot again.ppm\nwait 100\nbackground")
+    assert c.saves() == ["A Cat.nes.tile", "B Dog.nes.photo"], c.saves()
+    kept = (c.dir / "Saves/B Dog.nes.photo").read_bytes()
+    c.run("wait 5\nshot again.ppm\nwait 100\nbackground\npress RIGHT\npress RIGHT\npress A\nwait 60\npress MENU\nwait 3")
     assert near(at("again.ppm", 2), red) and "took its picture" not in c.log, "taken twice"
+    assert "B Dog.nes.state" in c.saves() and (c.dir / "Saves/B Dog.nes.photo").read_bytes() == kept, "playing changed the picture"
     return c
 
 def photo_of_title():
@@ -555,7 +558,7 @@ def photo_of_title():
     (c.dir / "Games").mkdir()
     (c.dir / "Games/Demo.nes").write_bytes(make_roms.nes_demo())
     c.run("wait 100\nbackground\nwait 3\nshot title.ppm")
-    d = (c.dir / "Saves/Demo.nes.pic").read_bytes()
+    d = (c.dir / "Saves/Demo.nes.photo").read_bytes()
     px = [(v >> 8 & 0xf8, v >> 3 & 0xfc, v << 3 & 0xf8) for v in struct.unpack(f"<{len(d) // 2}H", d)]
     red, white = sum(near(p, (190, 40, 20)) for p in px), sum(min(p) > 200 for p in px)
     assert red > len(px) // 3 and white > len(px) // 3, f"not the title: {red} red, {white} white of {len(px)}\n{c.log}"

@@ -748,17 +748,16 @@ bool progress_kept(const Game *g)
     return has_content(p);
 }
 
-void progress_forget(Game *g)
+void progress_forget(const Game *g)
 {
-    /* The half-written ones first, or repair() could bring the moment back. The disc and the picture belong to it. */
-    static const char *ext[] = { "state.new", "state.old", "state", "loading", "disc", "pic",
+    /* The half-written ones first, or repair() could bring the moment back. The disc belongs to it. */
+    static const char *ext[] = { "state.new", "state.old", "state", "loading", "disc",
                                  "srm.new", "srm.old", "srm" };
     char p[512];
     file_wait();
-    int n = game_built_in(g) ? 9 : 6;      /* 2048 keeps its board in the .srm */
+    int n = game_built_in(g) ? 8 : 5;      /* 2048 keeps its board in the .srm */
     for (int i = 0; i < n; i++) { save_path(g, ext[i], p); unlink(p); }
     sync();
-    g->looked = false;                     /* so the shelf takes a new picture */
     printf("%s: starts over next time\n", g->id);
 }
 
@@ -813,8 +812,10 @@ void game_snapshot(const Game *g)
             Px c = fb[y * 2 * W + x * 2];
             s[y * SNAP_W + x] = (c >> 8 & 0xf800) | (c >> 5 & 0x07e0) | (c >> 3 & 0x1f);
         }
-    save_path(g, "pic", p);
+    save_path(g, "photo", p);
     file_save_plain(p, s, sizeof s);
+    save_path(g, "pic", p);                /* older versions kept a picture of where the game was left */
+    unlink(p);
 }
 
 static Image shrink(Image im, int w, int h)
@@ -926,14 +927,11 @@ Image game_picture(const Game *g, int w, int h)
         Image im = cover(g, p, w, h);
         if (im.px) return im;
     }
-    save_path(g, "pic", p);
+    bool off = gloves_off;
+    gloves_off = false;                    /* only the kids' shelf takes pictures, so they are with the kids' saves */
+    save_path(g, "photo", p);
+    gloves_off = off;
     uint16_t *s = (uint16_t *)file_read(p, &n, 1 << 20);
-    if (!s && gloves_off) {                /* never played by a grown-up: the kids' picture is better than none */
-        gloves_off = false;
-        save_path(g, "pic", p);
-        gloves_off = true;
-        s = (uint16_t *)file_read(p, &n, 1 << 20);
-    }
     Image im = {0};
     if (s && n == SNAP_W * SNAP_H * 2 && (im.px = malloc(SNAP_W * SNAP_H * sizeof(Px)))) {
         im.w = SNAP_W;

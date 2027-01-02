@@ -134,7 +134,7 @@ Download the image for your handheld and `update_card.py`. With Python 3.8 or ne
    alone: that is the system.
 3. For a cover, add a `.png` or `.jpg` with the same name as the game, such as `Space Cat.png` for
    `Space Cat.gb`. Without one, the handheld takes a picture from the first ten seconds of the game
-   while the shelf is on screen. Once played, the shelf shows where the game was left off.
+   while the shelf is on screen.
 4. Eject both drives before taking the card out.
 
 **More room:** a second microSD card in the **TF2** slot can hold more games. Format it as exFAT or FAT32 and
@@ -175,6 +175,9 @@ included except 2048.
   favorites come first. L1 and R1 change the console, Y searches, and START has the options,
   with **Put the gloves back on**. Do that, or turn it off, before handing it over: it always starts with the kids' shelf,
   but waking it from a short nap goes on where you were, without a PIN.
+- **Won't charge, or a computer doesn't see it?** Use the USB-A to USB-C cable that came with the handheld. Cables with
+  USB-C at both ends may do nothing at all, even good ones. If your computer only has USB-C, put a hub or adapter with a
+  USB-A socket in between.
 - **Power button:** turns the screen off. After three minutes the handheld saves and powers down.
 - **Forgot the PIN?** It is in `settings.ini` on the KIDGLOVES drive. Limits stop a child with the
   handheld, not one with a computer.

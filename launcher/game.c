@@ -455,12 +455,10 @@ static void hud(int left, long long volume_until, unsigned disc)
     }
 }
 
-static GameEnd leave(GameEnd e, const Px *last)
+static GameEnd leave(GameEnd e)
 {
-    memcpy(fb, last, sizeof fb);
     alarm(60);
     plat_audio_close();
-    game_snapshot(game);
     trap(false);
     if (disc_count()) discs.set_eject_state(false);
     progress_save(false);
@@ -551,13 +549,13 @@ static GameEnd play(void)
         }
         if (lid && !--lid) discs.set_eject_state(false);
 
-        if (k & K_MENU) return leave(GAME_HOME, clean);
+        if (k & K_MENU) return leave(GAME_HOME);
         if (k & K_POWER) {
             memcpy(fb, clean, sizeof fb);
             plat_audio_close();
             progress_save(true);
             alarm(0);
-            if (!nap()) return leave(GAME_POWER_OFF, clean);
+            if (!nap()) return leave(GAME_POWER_OFF);
             sound_on = sound_open();
             swallow = ~0u;
             last = plat_ms();
@@ -591,8 +589,8 @@ static GameEnd play(void)
             plat_now(&n);
             policy_roll_day(&state.usage, &n);
             left = gloves_off ? UNLIMITED : policy_remaining(&settings.limits, &state.usage, &n, NULL);
-            if (left <= 0) return leave(GAME_TIME_UP, clean);
-            if (battery_empty()) return leave(GAME_LOW_BATTERY, clean);
+            if (left <= 0) return leave(GAME_TIME_UP);
+            if (battery_empty()) return leave(GAME_LOW_BATTERY);
         }
         if (now >= next_usage) { state_save(true); next_usage = now + 30000; }
         else if (now >= next_sram) { sram_save(true); next_sram = now + 10000; }
