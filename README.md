@@ -49,7 +49,7 @@ original card back brings the original system back.
 | Device | Status |
 |---|---|
 | **[Anbernic RG35XX Pro](https://anbernic.com/products/rg35xxpro)** | Supported (beta) |
-| **R36S** | Coming in the next version, experimental: built and tested in an emulator, not on a real one yet |
+| **R36S** | Experimental: built and tested in an emulator, not on a real one yet |
 
 **An R36S has to be a real one.** Many shops sell clones that look the same with another chip or other parts inside.
 kidglOveS is not made for those and may not start. To find out, put the original card in a computer before you start:
@@ -66,8 +66,7 @@ You need an RG35XX Pro or a real R36S, a spare microSD card (4 GB or more) and a
 **The spare card will be erased.**
 
 1. **Download** the image for your handheld from [Releases](../../releases): `kidgloves-rg35xxpro-vX.Y.Z.img.gz`,
-   or `kidgloves-r36s-vX.Y.Z.img.gz` from the next version on. If it isn't listed there yet, you can
-   [build it yourself](docs/building.md).
+   or `kidgloves-r36s-vX.Y.Z.img.gz` for the R36S. You can also [build it yourself](docs/building.md).
 2. **Write it to the spare card** with [balenaEtcher](https://etcher.balena.io). There is no need to
    unpack it. Check that you picked the right card. If your computer then offers to format or
    initialize the card, say no and eject it.
@@ -100,7 +99,7 @@ write the number, 1 to 8 in the order of this list, into `screen.txt` on the dri
 
 ## Update
 
-From the next version on, a card that has kidglOveS doesn't have to be written again. Games, saves and settings stay.
+A card that has kidglOveS doesn't have to be written again for a new version. Games, saves and settings stay.
 
 1. **Download the updater** from [Releases](../../releases): `kidgloves-updater-mac-vX.Y.Z.zip` or `kidgloves-updater-windows-vX.Y.Z.exe`.
    The new version for every handheld is inside.
@@ -110,7 +109,7 @@ From the next version on, a card that has kidglOveS doesn't have to be written a
    - **Windows:** double-click the file, then choose **More info** and **Run anyway**.
 3. **Connect the handheld**, in one of two ways:
    - **By USB, with the card left in:** hold START + SELECT, choose **Update by USB** and plug in a cable that carries data, not
-     just power. This needs a card that already has the next version, and has not been tried on a real handheld yet.
+     just power. This needs a card that already has v0.2.1 or later, and has not been tried on a real handheld yet.
    - **In a card reader:** turn the handheld off and put the card in the computer. This works for v0.1.1 too.
 4. **Choose Update** when it has found your handheld.
 5. **Eject** KGBOOT, and KIDGLOVES if it is there. Turn the handheld off and on again to start the new version.
